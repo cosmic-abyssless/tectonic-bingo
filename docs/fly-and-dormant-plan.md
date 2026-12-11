@@ -174,7 +174,8 @@ config. No generator work: dormant mode is a server setting, not something Playe
   for its app), not one: production deploys staging's image by **copying it** (pull staging's digest with staging's token,
   check its revision label is the commit, push it into production's repository with production's token, deploy that tag, then
   check production runs the pushed digest). Fly documents cross-app images within an organization but not for app-scoped
-  tokens, and an org token would let a leaked secret touch every app; the copy needs neither.
+  tokens, and an org token would let a leaked secret touch every app; the copy needs neither. Until `FLY_API_TOKEN_STAGING`
+  exists, a merge skips the Fly deploy with a notice, so this can merge before the apps do.
 - **Secrets**: `infra/push-fly-secrets.ps1` (and `.sh`) sits beside `push-env` until phase 5 rather than replacing it. The keys a
   toml sets in `[env]` are left out of the secrets (a secret would override the toml), as are empty values. The box's
   production can be made dormant for the cutover with one line, `box_site_dormant` in `app-env.tf`; while false its env file
