@@ -61,6 +61,7 @@ import { REACTION_PATH, REACTIONS_PER_WINDOW, WriteLimit, writeLimitMiddleware, 
 import { buildHeaders, readBuildId, setBuildId } from "./buildInfo";
 import { dormantMiddleware } from "./middleware/dormant";
 import { siteDormant } from "./dormant";
+import { basicAuthFromEnv, basicAuthMiddleware, type BasicAuthCredentials } from "./middleware/basicAuth";
 
 const REQUIRED_ENV = [
   "DISCORD_CLIENT_ID",
@@ -91,6 +92,16 @@ if (feedbackSecret.trim() === "") {
   log.warn("FEEDBACK_SECRET is shorter than 32 characters — use a long random value (openssl rand -hex 32)");
 }
 
+// Staging's shared password (middleware/basicAuth.ts). A value that is set but malformed stops the server rather than
+// leaving the site open.
+let basicAuth: BasicAuthCredentials | null = null;
+try {
+  basicAuth = basicAuthFromEnv();
+} catch (err) {
+  log.error("BASIC_AUTH is malformed", { err });
+  process.exit(1);
+}
+
 installProcessLogHandlers();
 
 const app = express();
@@ -117,6 +128,10 @@ function health(_req: express.Request, res: express.Response): void {
 }
 app.get("/health", health);
 app.get("/api/health", health);
+
+// Ahead of everything else (sessions, logins, the MCP server, the client), so nothing but the health checks answers
+// without the password. WebSocket upgrades never reach Express: see basicAuth.ts for why that is safe.
+if (basicAuth) app.use(basicAuthMiddleware(basicAuth));
 
 // CORS - allow requests from the React client. Only matters when the client
 // is served from a different origin than this API (local dev, where Vite
