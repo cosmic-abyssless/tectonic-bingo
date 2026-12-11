@@ -43,6 +43,24 @@ dormant**, with the site still up and read-only, and an easy way to wake it befo
 Fly's ~2 s cold start is the price of stopping when idle. It's fine for a read-only site; during a Bingo the machine keeps
 running (`min_machines_running = 1`).
 
+## Sizes (measured on the box, 2026-12-11, idle between Bingos)
+
+| | Production | Staging |
+| --- | --- | --- |
+| Uploads | 2.1 GB | 1.4 GB |
+| Database directory | 119 MB | 100 MB |
+| api memory | 169 MiB | 154 MiB |
+| Litestream memory | 85 MiB | 24 MiB |
+| OCR service memory (goes away) | 242 MiB | 234 MiB |
+
+- **Volumes:** production 5 GB (room for the next Bingo's screenshots; a volume can grow later, never shrink), staging
+  3 GB. About $1.20/mo together.
+- **Dormant machine:** shared-cpu-1x, 512 MB, with `swap_size_mb = 512` as the cushion for the nightly uploads copy and the
+  MCP replica rebuild, which run next to the api's ~170 MiB and Litestream's ~85 MiB.
+- **Live machine:** start at shared-cpu-2x with 2 GB and `min_machines_running = 1`. A live Bingo's peak was never measured
+  separately from the old OCR service, so check Fly's memory graph in the first days of the Bingo and resize if needed (a
+  restart, a few seconds).
+
 ## Phase 1: `SITE_DORMANT` in the app
 
 One switch, off by default. Plain env flag in the repo's convention: `siteDormant(env = process.env)` in
@@ -127,7 +145,7 @@ config. No generator work: dormant mode is a server setting, not something Playe
 
 Written as a runbook in `docs/fly.md`, staging first, every step with its check:
 
-1. Measure first, on the box: `docker stats --no-stream`, `du -sh /srv/tectonic/data/*/uploads`, `df -h /`. Sets the volume
+1. (Done 2026-12-11: "Sizes" above.) Measure on the box: `docker stats --no-stream`, `du -sh /srv/tectonic/data/*/uploads`, `df -h /`. Sets the volume
    size (it can grow later, never shrink) and the live machine size.
 2. Fly account with a card, a $5 spend alert, the two apps, their volumes, secrets pushed.
 3. **Staging:** deploy. Its first boot restores from the prefix named by `RESTORE_PREFIX` (the old `staging`; when unset, its
