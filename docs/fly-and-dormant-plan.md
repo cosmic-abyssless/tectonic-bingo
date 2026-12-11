@@ -184,7 +184,8 @@ config. No generator work: dormant mode is a server setting, not something Playe
 
 ## Phase 3: cutover (the user runs it; Mico changes DNS)
 
-Written as a runbook in `docs/fly.md`, staging first, every step with its check:
+Written as a runbook in `docs/fly.md` ("The cutover from the Hetzner box"), staging first, every step with its check. The
+box stays up, read-only, until DNS points at Fly, so production is never down for long. In outline:
 
 1. (Done 2026-12-11: "Sizes" above.) Measure on the box: `docker stats --no-stream`, `du -sh /srv/tectonic/data/*/uploads`, `df -h /`. Sets the volume
    size (it can grow later, never shrink) and the live machine size.
@@ -193,9 +194,9 @@ Written as a runbook in `docs/fly.md`, staging first, every step with its check:
    own `BACKUP_PREFIX`) and replicates to the new `fly-staging`. Check it serves and logs in, and that `verify-db` row counts
    match the box.
 4. Turn staging off on Hetzner. Run the dormant/awake cycle on staging once (issue's "done when").
-5. **Production:** deploy the box with `SITE_DORMANT=true` (no writes from here on), stop its api and Litestream after a
-   final flush, run a last uploads backup, then deploy Fly production (restores from `production`, replicates to
-   `fly-production`). Check it on its `*.fly.dev` address.
+5. **Production:** deploy the box with `SITE_DORMANT=true` (no writes from here on but logins and page visits), run a last
+   uploads backup, then deploy Fly production (restores from `production`, replicates to `fly-production`) while the box
+   keeps serving read-only. Check it on its `*.fly.dev` address; stop the box once DNS has moved.
 6. Mico points `tectonic.bingo` and `www` at Fly (A/AAAA to the app's shared IPv4 and IPv6; `fly certs add` for both names),
    and `staging.tectonic.bingo` at the staging app the same way (its `CLIENT_URL` and Discord callback are that name).
    Check the cert and a login.
@@ -206,11 +207,20 @@ Written as a runbook in `docs/fly.md`, staging first, every step with its check:
 
 ## Phase 4: the dormant runbook and the cost list
 
-`docs/dormant-mode.md`: **going dormant** (`SITE_DORMANT=true` and the dormant size in both tomls, deploy, Sentry to
-Developer, healthcheck period up, check the bill a week later) and **waking up** (two weeks before signups: the reverse, plus
-a deploy smoke test and a restore check from `fly-production` into a scratch directory with `deploy/restore.sh`).
+In `docs/fly.md` too ("Going dormant", "Waking up"), rather than a separate `docs/dormant-mode.md`: **going dormant**
+(`SITE_DORMANT=true` and the dormant size in both tomls, deploy, Sentry to Developer and no minute-by-minute uptime check,
+healthcheck period up, check the bill a week later) and **waking up** (two weeks before signups: the reverse, plus a smoke
+test and a restore check from `fly-production` into a scratch directory with `deploy/restore.sh`). The cost list is
+"Costs" above.
 
-## Phase 5: retire Hetzner (after a few weeks on Fly with nothing wrong)
+**Sentry's uptime monitor** (every 60 s on tectonic.bingo) has to go before the cutover: Fly stops a machine only after a few
+idle minutes, so a check that often would keep it running around the clock.
+
+## Phase 5: retire Hetzner (after a few days on Fly with nothing wrong)
+
+A few days is enough: the site is idle, and the box's backups stay in the bucket for 30 days as the way back. Hetzner bills
+by the hour, so deleting the server is what stops the charges.
+
 
 `tofu destroy` of the server, firewall and SSH key; release the primary IP (remove `prevent_destroy` first); delete the
 `DEPLOY_*` GitHub secrets and deploy key. Remove what only served the box: `deploy/deploy.sh`, `stack.yml`, `edge.yml`,

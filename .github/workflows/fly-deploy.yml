@@ -163,7 +163,7 @@ jobs:
           if [ "$TARGET" = production ]; then app="$PRODUCTION_APP"; else app="$STAGING_APP"; fi
           echo "APP=$app" >>"$GITHUB_ENV"
 
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@1.6
 
       # What an app's machines run: "<commit> <digest>" for each, from the image Fly recorded for it. The commit is the image's
       # revision label (the Dockerfile sets it), else its tag (every image here is tagged with its commit).
