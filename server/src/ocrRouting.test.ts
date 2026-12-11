@@ -14,7 +14,15 @@ vi.mock("./ocrEngine", () => engine);
 const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 vi.mock("@sentry/node", () => sentry);
 
-import { analyzeSubmissionScreenshot, warmOcr } from "./ocr";
+import { analyzeSubmissionScreenshot, isOcrEnabled, warmOcr } from "./ocr";
+
+describe("isOcrEnabled", () => {
+  it("is on unless the E2E hook turns it off or the site is dormant (SITE_DORMANT)", () => {
+    expect(isOcrEnabled({})).toBe(true);
+    expect(isOcrEnabled({ SCREENSHOT_OCR_DISABLED: "true" })).toBe(false);
+    expect(isOcrEnabled({ SITE_DORMANT: "true" })).toBe(false);
+  });
+});
 
 type Bingo = typeof schema.bingos.$inferSelect;
 type Team = typeof schema.teams.$inferSelect;

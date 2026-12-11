@@ -14,6 +14,7 @@ import { answerOffer, assertOffer, claimOffer } from "../services/notificationOf
 import { discordDmsAvailable, sendTestDm } from "../services/notificationDm";
 import * as userSettingsService from "../services/userSettingsService";
 import * as mcpConnections from "../mcp/connections";
+import { siteDormant } from "../dormant";
 
 const router = Router();
 
@@ -23,7 +24,8 @@ router.get("/", noStore, requireAuth, (req, res) => {
   // isOwner: for the Owner's Actions on the Site admin pages (siteRoles); not while their admin powers are off. An admin
   // with their admin powers switched off (devMode.ts): req.user reads as a non-admin, so devAdminOff is how the account
   // switcher knows to offer them back.
-  res.json({ user: req.user, devMode, isOwner: isOwner(req.user!), devAdminOff: devAdminOff(req.session) });
+  // siteDormant: also in the page's injected config (runtimeConfig.ts), but the Vite dev server injects none.
+  res.json({ user: req.user, devMode, isOwner: isOwner(req.user!), devAdminOff: devAdminOff(req.session), siteDormant: siteDormant() });
 });
 
 // The viewer's own Claude connections to the MCP server ("Connected apps" in the account menu): a site admin's, or a user's

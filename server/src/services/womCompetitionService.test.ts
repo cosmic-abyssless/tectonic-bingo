@@ -234,6 +234,14 @@ describe("syncWomCompetitionAfterDraft", () => {
     await syncWomCompetitionAfterDraft(db, bingo.id, new WomCompetitionClient(fetchImpl));
     expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
   });
+
+  it("skips the WOM call entirely while the site is dormant (SITE_DORMANT)", async () => {
+    vi.stubEnv("SITE_DORMANT", "true");
+    const { bingo } = seedBingoWithTeam();
+    const fetchImpl = mockFetch([{ body: { competition: { id: 1 } } }]);
+    await syncWomCompetitionAfterDraft(db, bingo.id, new WomCompetitionClient(fetchImpl));
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
+  });
 });
 
 describe("audit trail", () => {

@@ -49,6 +49,11 @@ describe("shouldWarmOcr", () => {
     expect(shouldWarmOcr({ SCREENSHOT_OCR_DISABLED: "true", NODE_ENV: "production" })).toBe(false);
     expect(shouldWarmOcr({ SCREENSHOT_OCR_DISABLED: "true", OCR_WARMUP: "true" })).toBe(false);
   });
+
+  it("never warms a dormant site (SITE_DORMANT), which reads no screenshots", () => {
+    expect(shouldWarmOcr({ SITE_DORMANT: "true", NODE_ENV: "production" })).toBe(false);
+    expect(shouldWarmOcr({ SITE_DORMANT: "true", OCR_WARMUP: "true" })).toBe(false);
+  });
 });
 
 describe("ocrServiceUrl", () => {

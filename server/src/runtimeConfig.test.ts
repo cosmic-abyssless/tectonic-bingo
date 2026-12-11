@@ -7,13 +7,20 @@ describe("readRuntimeConfig", () => {
       sentryDsn: "https://a@x/1",
       environment: "staging",
       release: "abc",
+      siteDormant: false,
     });
-    expect(readRuntimeConfig({ VITE_SENTRY_DSN: "https://b@x/2", RAILWAY_ENVIRONMENT_NAME: "development", RAILWAY_GIT_COMMIT_SHA: "def" })).toEqual({ sentryDsn: "https://b@x/2", environment: "development", release: "def" });
+    expect(readRuntimeConfig({ VITE_SENTRY_DSN: "https://b@x/2", RAILWAY_ENVIRONMENT_NAME: "development", RAILWAY_GIT_COMMIT_SHA: "def" })).toEqual({ sentryDsn: "https://b@x/2", environment: "development", release: "def", siteDormant: false });
   });
 
   it("never takes the environment from NODE_ENV, which the image sets to production everywhere", () => {
     // Left undefined, the browser falls back to its own build-time environment instead of reporting a false "production".
-    expect(readRuntimeConfig({ NODE_ENV: "production" })).toEqual({ sentryDsn: undefined, environment: undefined, release: undefined });
+    expect(readRuntimeConfig({ NODE_ENV: "production" })).toEqual({ sentryDsn: undefined, environment: undefined, release: undefined, siteDormant: false });
+  });
+
+  it("says whether the site is dormant, only for SITE_DORMANT=true, so the login page shows the banner without a request", () => {
+    expect(readRuntimeConfig({ SITE_DORMANT: "true" }).siteDormant).toBe(true);
+    expect(readRuntimeConfig({ SITE_DORMANT: "1" }).siteDormant).toBe(false);
+    expect(injectRuntimeConfig("<head></head>", readRuntimeConfig({ SITE_DORMANT: "true" }))).toContain('"siteDormant":true');
   });
 
   it("treats blank values as unset", () => {

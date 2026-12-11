@@ -5,6 +5,7 @@ import { tiles } from "./db/schema";
 import { getFullGraph, leafDescendants } from "./services/graphService";
 import { findBestMatch, fuzzyIncludes, type DetectedItemMatch, type MatchableItem } from "./services/textMatchService";
 import { log } from "./log";
+import { siteDormant } from "./dormant";
 import { createRemoteRecognizer } from "./ocrClient";
 import { OcrImageError, OcrUnavailableError } from "./ocrErrors";
 import { googleVisionApiKey, googleVisionTimeoutMs, ocrRequestTimeoutMs, ocrServiceUrl } from "./ocrConfig";
@@ -29,9 +30,9 @@ export interface AnalyzeResult {
   warnings: string[];
 }
 
-/** Test/CI escape hatch — skips the ~30MB first-run model download entirely. */
-export function isOcrEnabled(): boolean {
-  return process.env.SCREENSHOT_OCR_DISABLED !== "true";
+/** Test/CI escape hatch — skips the ~30MB first-run model download entirely. Off while dormant: only an Admin can submit then. */
+export function isOcrEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SCREENSHOT_OCR_DISABLED !== "true" && !siteDormant(env);
 }
 
 // Where the reading happens depends on OCR_URL. Set (production and staging), every screenshot goes to the separate

@@ -41,7 +41,7 @@ import { startNotificationRounds } from "./services/notificationScheduler";
 import { installDmHandoff } from "./services/notificationDm";
 import { installPresenceListener } from "./services/notificationPresence";
 import { UPLOADS_DIR, WIKI_ICONS_DIR, getAdminDiscordIds, sessionCookieSecure } from "./config";
-import { warmOcr } from "./ocr";
+import { isOcrEnabled, warmOcr } from "./ocr";
 import { shouldWarmOcr } from "./ocrConfig";
 import { serveWikiIcons } from "./middleware/wikiIcons";
 import { getKnownItemNames } from "./services/itemNames";
@@ -59,6 +59,8 @@ import { LoadWarnings, loadWarningSettings, loadWarningsEnabled, startEventLoopM
 import { loadWarningsMiddleware } from "./middleware/loadWarnings";
 import { REACTION_PATH, REACTIONS_PER_WINDOW, WriteLimit, writeLimitMiddleware, writeLimitPerWindow, type WriteLimitHit } from "./middleware/writeLimit";
 import { buildHeaders, readBuildId, setBuildId } from "./buildInfo";
+import { dormantMiddleware } from "./middleware/dormant";
+import { siteDormant } from "./dormant";
 
 const REQUIRED_ENV = [
   "DISCORD_CLIENT_ID",
@@ -194,6 +196,8 @@ if (loadWarnings) app.use(loadWarningsMiddleware(loadWarnings));
 const CLIENT_DIST = path.join(__dirname, "../../client/dist");
 setBuildId(readBuildId(CLIENT_DIST));
 app.use("/api", buildHeaders);
+// Between Bingos (SITE_DORMANT=true) only Site Admins can write, bar a few page-state writes (middleware/dormant.ts).
+if (siteDormant()) app.use(dormantMiddleware());
 // One user's API writes are capped, so one page (or an old tab) can't flood the server (middleware/writeLimit.ts).
 const writesPerWindow = writeLimitPerWindow();
 if (writesPerWindow) {
@@ -263,7 +267,8 @@ server.listen(PORT, () => {
     port: Number(PORT),
     nodeEnv: process.env.NODE_ENV ?? "<unset>",
     tectonic: Boolean(getTectonicConfig()),
-    ocr: process.env.SCREENSHOT_OCR_DISABLED !== "true",
+    ocr: isOcrEnabled(),
+    dormant: siteDormant(),
     dbDir: path.dirname(DB_PATH),
     devMode: isDevModeActive(),
   });

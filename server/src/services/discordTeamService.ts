@@ -29,6 +29,7 @@ import { audit } from "../audit/record";
 import { skipsIntegrations } from "../audit/context";
 import { now as clockNow } from "../clock";
 import { log } from "../log";
+import { siteDormant } from "../dormant";
 import { TESTDATA_PREFIX } from "./devTestDataService";
 import { isDevModeActive } from "../devMode";
 
@@ -360,14 +361,15 @@ function parseApplied<T>(row: ResourceRow): Partial<T> {
 /** Once the Draft has finished, the same moment the Wise Old Man competition is made (syncWomCompetitionAfterDraft). */
 const SYNC_STAGES: readonly Bingo["stage"][] = ["reveal", "live", "complete"];
 
-// E2E test hook, same convention as WOM_COMPETITION_SYNC_DISABLED.
+// E2E test hook, same convention as WOM_COMPETITION_SYNC_DISABLED. Off too while the site is dormant.
 function syncDisabled(): boolean {
-  return process.env.DISCORD_TEAM_SYNC_DISABLED === "true";
+  return process.env.DISCORD_TEAM_SYNC_DISABLED === "true" || siteDormant();
 }
 
 /** Why a Bingo isn't synced right now, or null if it is. Shown in the settings panel. */
 export function discordSyncBlocker(bingo: Pick<Bingo, "slug" | "stage" | "historical" | "discordEnabled" | "discordGuildId">, source?: DiscordApiSource): string | null {
   if (!resolveApi(source, discordGuildIdFor(bingo))) return "The server has no Discord bot set up (DISCORD_BOT_TOKEN and DISCORD_GUILD_ID).";
+  if (siteDormant()) return "The site is resting between bingos (SITE_DORMANT), so nothing is synced until the next one.";
   if (!bingo.discordEnabled) return "Turned off for this bingo.";
   // A test data Bingo's made-up Players and Teams must never reach the clan's server; a test server is fine.
   if (bingo.slug.startsWith(TESTDATA_PREFIX) && !onDiscordTestServer(bingo)) return "A test data bingo is only synced to a test Discord server (its Discord server ID).";

@@ -763,6 +763,8 @@ export interface MeResponse {
   isOwner: boolean;
   /** Dev only: the viewer is an admin who switched their admin powers off, so `user.isAdmin` reads false. */
   devAdminOff: boolean;
+  /** SITE_DORMANT: the site is resting between Bingos and only Site Admins can write. */
+  siteDormant: boolean;
 }
 
 /**

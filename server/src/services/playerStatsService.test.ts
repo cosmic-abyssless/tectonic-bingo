@@ -6,7 +6,7 @@ import * as schema from "../db/schema";
 import { createTestDb } from "../testUtils/testDb";
 import { WomClient } from "./womService";
 import { RuneProfileClient } from "./runeProfileService";
-import { fetchAndPersistPlayerStats, getAccountTypes, getSignupStats } from "./playerStatsService";
+import { fetchAndPersistPlayerStats, getAccountTypes, getSignupStats, playerStatsFetchDisabled } from "./playerStatsService";
 import { parseStoredCaStats } from "./combatAchievements";
 import { broadcast } from "../ws";
 
@@ -233,6 +233,13 @@ describe("fetchAndPersistPlayerStats", () => {
     const updated = db.select().from(schema.signups).where(eq(schema.signups.id, signup.id)).get()!;
     expect(parseStoredCaStats(updated.caCurrentJson)).toEqual({ tier: "grandmaster", points: 2760 });
     expect(parseStoredCaStats(updated.caPeakJson)).toEqual({ tier: "elite", points: 1200 });
+  });
+
+  it("is off with the E2E hook or while the site is dormant (SITE_DORMANT)", () => {
+    expect(playerStatsFetchDisabled({})).toBe(false);
+    expect(playerStatsFetchDisabled({ PLAYER_STATS_FETCH_DISABLED: "true" })).toBe(true);
+    expect(playerStatsFetchDisabled({ SITE_DORMANT: "true" })).toBe(true);
+    expect(playerStatsFetchDisabled({ SITE_DORMANT: "false" })).toBe(false);
   });
 
   it("skips the fetch entirely when PLAYER_STATS_FETCH_DISABLED=true (E2E test hook)", async () => {

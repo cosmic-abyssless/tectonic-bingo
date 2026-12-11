@@ -12,6 +12,7 @@
 // make every one of them look stale and refetch.
 import { USER_AGENT } from "../config";
 import { log } from "../log";
+import { siteDormant } from "../dormant";
 
 const PRICES_BASE_URL = "https://prices.runescape.wiki/api/v1/osrs";
 const PRICES_USER_AGENT = `${USER_AGENT} ge prices`;
@@ -35,9 +36,9 @@ interface LatestResponse {
   data?: Record<string, { high?: number | null; low?: number | null }>;
 }
 
-/** Test/CI escape hatch — same convention as OSRS_ITEM_SEARCH_DISABLED, so E2E never hits the real wiki. */
-export function isGePriceFetchEnabled(): boolean {
-  return process.env.GE_PRICES_FETCH_DISABLED !== "true";
+/** Test/CI escape hatch — same convention as OSRS_ITEM_SEARCH_DISABLED, so E2E never hits the real wiki. Off while dormant. */
+export function isGePriceFetchEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.GE_PRICES_FETCH_DISABLED !== "true" && !siteDormant(env);
 }
 
 export class GePriceTable {

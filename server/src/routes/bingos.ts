@@ -34,6 +34,7 @@ import * as feedbackService from "../services/feedbackService";
 import * as historicalService from "../services/historicalService";
 import * as restrictionService from "../services/restrictionService";
 import { isOcrEnabled, analyzeSubmissionScreenshot } from "../ocr";
+import { siteDormant } from "../dormant";
 import { getTectonicClient, TectonicUnavailableError } from "../services/tectonicService";
 import { getTectonicMembership, matchRsn } from "../services/tectonicMembership";
 import { fetchProfiles } from "../services/tectonicProfileService";
@@ -508,6 +509,8 @@ router.post(
     const team = resolveSubmissionTeam(db, bingo, req.user!, (req.body as { teamId?: string }).teamId);
     if (!req.file) throw new ServiceError(400, "Screenshot is required");
 
+    // Dormant, only an Admin gets here: a 409, not a 5xx, as nothing is broken.
+    if (siteDormant()) throw new ServiceError(409, "Screenshot analysis is off while the site is resting between bingos");
     if (!isOcrEnabled()) throw new ServiceError(503, "Screenshot analysis is disabled on this server");
 
     // An OCR engine failure (corrupt image, model load issue, a tiny test
