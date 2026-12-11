@@ -21,6 +21,7 @@ and reach the box through OpenTofu ("App settings and secrets" below, and [`docs
 | `env.ps1` | sets the credentials and app secrets for one PowerShell window, from Bitwarden (or asks, hidden) |
 | `push-backup-env.ps1`, `push-backup-env.sh` | check, then write, the two `*.backup.env` files onto the box from tofu's outputs (PowerShell for Windows; bash + `jq` elsewhere) |
 | `push-env.ps1`, `push-env.sh` | check, then write, the app's env files and staging's password onto the box |
+| `push-fly-secrets.ps1`, `push-fly-secrets.sh` | check, then stage, each Fly app's secrets (`fly secrets import --stage`) from the same settings plus the backup credentials (docs/fly-and-dormant-plan.md) |
 | `box.ps1`, `box.sh` | what both push tools share: tofu's outputs, ssh to the box by tofu's host key, and `env-sync.sh`, their half that runs on the box (`test-env-sync.sh` tests it) |
 
 ## What you need once

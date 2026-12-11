@@ -84,3 +84,24 @@ output "staging_login" {
   value       = { url = local.app_settings.staging.CLIENT_URL, user = "team", password = var.staging_password }
   sensitive   = true
 }
+
+output "fly_apps" {
+  description = "Each environment's Fly app, for infra/push-fly-secrets."
+  value       = local.fly_apps
+}
+
+output "fly_secrets" {
+  description = "Each Fly app's secrets as `fly secrets import` reads them (app-env.tf). Sensitive: infra/push-fly-secrets.ps1 (or .sh) imports them."
+  value       = local.fly_secrets_file
+  sensitive   = true
+
+  # fly secrets import reads an unquoted "#" as a comment and strips surrounding quotes (app-env.tf).
+  precondition {
+    condition     = alltrue([for secrets in values(local.fly_secrets) : alltrue([for value in values(secrets) : !can(regex("[\r\n#]|^[\"']", value))])])
+    error_message = "A Fly secret contains a line break or #, or starts with a quote, which fly secrets import would change. Choose another."
+  }
+  precondition {
+    condition     = alltrue([for environment, secrets in local.fly_secrets : length(setintersection(keys(secrets), local.fly_toml_env[environment])) == 0])
+    error_message = "A Fly secret has the name of a setting in fly/<environment>.toml's [env], which it would override."
+  }
+}
