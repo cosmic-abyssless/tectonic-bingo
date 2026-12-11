@@ -21,6 +21,9 @@ $values = @(
     @{ Name = "AWS_ACCESS_KEY_ID"; Hint = "R2 access key id for the tofu STATE bucket" },
     @{ Name = "AWS_SECRET_ACCESS_KEY"; Hint = "R2 secret access key for the tofu STATE bucket" },
     @{ Name = "TF_VAR_state_passphrase"; Hint = "the state encryption passphrase (16+ characters)" },
+    # What flyctl logs in with: an org token for the Tectonic Fly account. flyctl prefers it to whoever `fly auth login`
+    # signed in, so this window acts on Tectonic's apps while every other window keeps its own login.
+    @{ Name = "FLY_API_TOKEN"; Hint = "Fly.io dashboard (Tectonic's account) > Tokens: an org token" },
     # The app's secrets (app-env.tf).
     @{ Name = "TF_VAR_discord_client_secret"; Hint = "Discord application > OAuth2 > client secret" },
     @{ Name = "TF_VAR_staging_session_secret"; Hint = "staging's SESSION_SECRET" },
