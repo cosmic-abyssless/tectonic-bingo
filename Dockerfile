@@ -5,10 +5,18 @@
 #   migrate  apply pending migrations and exit (what a zero-downtime deploy runs before switching over)
 #   ocr      the screenshot-reading service the api calls over HTTP (OCR_URL), with its own CPU reservation
 #   verify-db  read-only health report on a database file (used to prove a restored backup is real)
+#   fly      everything in one container on Fly.io: restore from the backups if the volume is new, migrate, back up, serve
+#            (deploy/fly-start.sh). Only in the `fly` target (`--target fly`); the default target is the one the box runs.
 # Built once per commit and run unchanged in staging and production: everything that differs (the Sentry environment,
 # DSNs, secrets, data directories) arrives at runtime, never at build time.
 
 ARG NODE_VERSION=24
+
+# The backup tools the `fly` target carries, from their own pinned images (the same versions deploy/stack.yml runs). Both
+# binaries are static, so they run on this Debian base unchanged.
+FROM litestream/litestream:0.5.17 AS litestream
+FROM rclone/rclone:1.75.1 AS rclone
+
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 WORKDIR /app
 # onnxruntime-node's install step would otherwise download its CUDA/TensorRT GPU providers from NuGet: large, unused
@@ -56,8 +64,8 @@ FROM prod-deps AS ocr-models
 RUN node -e "import('ppu-paddle-ocr').then(async ({ PaddleOcrService, V6_SMALL_MODEL }) => { await new PaddleOcrService({ model: V6_SMALL_MODEL }).initialize(); })" \
     && test -n "$(find /root/.cache/ppu-paddle-ocr -type f)"
 
-# ---- runtime ----------------------------------------------------------------------------------------------------------
-FROM base AS runtime
+# ---- what every role runs on ------------------------------------------------------------------------------------------
+FROM base AS app
 ENV NODE_ENV=production
 COPY --from=prod-deps /app/node_modules node_modules
 COPY package.json ./
@@ -87,3 +95,18 @@ LABEL org.opencontainers.image.revision=${SENTRY_RELEASE}
 # SIGTERM and can shut down cleanly.
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["api"]
+
+# ---- Fly.io: one container does everything (docs/fly-and-dormant-plan.md) -----------------------------------------------
+# Starts as root only because a new Fly volume is mounted root-owned: the entrypoint hands /data to `node` and then drops
+# to `node` (setpriv) before anything else runs. The box's image below is unchanged.
+FROM app AS fly
+USER root
+COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
+COPY deploy/litestream.yml /etc/litestream.yml
+# At /deploy, where the scripts expect each other (as in the box's backup container).
+COPY --chmod=755 deploy/fly-start.sh deploy/backup-loop.sh deploy/backup-uploads.sh deploy/rclone-env.sh /deploy/
+CMD ["fly"]
+
+# ---- the default target: what the box runs, and what CI's smoke test and restore drill use --------------------------------
+FROM app AS runtime
