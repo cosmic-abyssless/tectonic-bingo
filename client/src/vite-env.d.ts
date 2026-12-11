@@ -11,7 +11,7 @@ declare const __SENTRY_ENVIRONMENT__: string;
 
 /** Injected into index.html by the server at startup (server/src/runtimeConfig.ts); absent in local development. */
 interface Window {
-  __APP_CONFIG__?: { sentryDsn?: string; environment?: string; release?: string };
+  __APP_CONFIG__?: { sentryDsn?: string; environment?: string; release?: string; siteDormant?: boolean };
 }
 
 interface ImportMetaEnv {

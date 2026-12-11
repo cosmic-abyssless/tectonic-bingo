@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, onSlowDown } from "./client";
+import { ApiError, api, onDormant, onRefused, onSlowDown } from "./client";
 import { getServerBuild } from "./serverBuild";
 
 afterEach(() => {
@@ -21,6 +21,36 @@ describe("a write the server's write limit refuses (429)", () => {
     expect(failed).toMatchObject({ status: 429, code: "write_limited", message: body.error });
     expect(heard).toHaveBeenCalledWith(failed);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a write refused because the site is resting between bingos (423 site_dormant)", () => {
+  const body = { error: "The site is resting between bingos. It's read-only until the next one.", code: "site_dormant" };
+
+  it("fails with the server's message, and is told to the dormant listeners only", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 423 })));
+    const dormant = vi.fn();
+    const slowDown = vi.fn();
+    const refused = vi.fn();
+    const stops = [onDormant(dormant), onSlowDown(slowDown), onRefused(refused)];
+
+    const failed = await api.post("/api/bingos/b1/submissions").catch((e: unknown) => e);
+    for (const stop of stops) stop();
+
+    expect(failed).toMatchObject({ status: 423, code: "site_dormant", message: body.error });
+    expect(dormant).toHaveBeenCalledWith(failed);
+    expect(slowDown).not.toHaveBeenCalled();
+    // Not a 403: the viewer's permissions haven't changed, so nothing asks for them again.
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it("isn't told of a 423 without that code", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Locked" }), { status: 423 })));
+    const dormant = vi.fn();
+    const stop = onDormant(dormant);
+    await api.post("/api/x").catch(() => undefined);
+    stop();
+    expect(dormant).not.toHaveBeenCalled();
   });
 });
 

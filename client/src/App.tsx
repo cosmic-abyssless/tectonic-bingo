@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { LazyMotion } from "motion/react";
-import { onSlowDown } from "./api/client";
+import { onDormant, onSlowDown } from "./api/client";
 import { AuthProvider } from "./context/AuthContext";
 import { WebSocketProvider } from "./context/WebSocketContext";
 import { ProtectedRoute } from "./core/ui/ProtectedRoute";
 import { ToastRegion, toastOnce } from "./core/ui/Toast";
 import { NewVersionNotice } from "./core/ui/NewVersionNotice";
+import { DormantBanner } from "./core/ui/DormantBanner";
 import { NotificationDelivery } from "./core/notifications/NotificationDelivery";
 import { useSyncColorSchemeAttribute } from "./core/ui/colorScheme";
 import { useSyncPinchZoomAttribute } from "./core/ui/pinchZoom";
@@ -77,6 +78,12 @@ function SlowDownNotice() {
   return null;
 }
 
+// A write refused because the site is resting between Bingos (a 423): its message, once however many were refused.
+function DormantNotice() {
+  useEffect(() => onDormant((error) => toastOnce("site-dormant", { title: error.message, tone: "info" })), []);
+  return null;
+}
+
 export default function App() {
   useSyncColorSchemeAttribute();
   useSyncPinchZoomAttribute();
@@ -86,6 +93,7 @@ export default function App() {
       <ErrorBoundary>
       <AuthProvider>
         <WebSocketProvider>
+          <DormantBanner />
           {/* A lazy page's first visit shows the same "Loading…" the board page shows for its own data. */}
           <Suspense fallback={<PageLoading />}>
           <Routes>
@@ -203,6 +211,7 @@ export default function App() {
           <AnimationsSync />
           <AccessWatch />
           <SlowDownNotice />
+          <DormantNotice />
           <NewVersionNotice />
           <NotificationDelivery />
           <ToastRegion />

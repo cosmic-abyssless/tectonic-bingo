@@ -13,6 +13,8 @@ interface AuthState {
   isOwner: boolean;
   /** Dev only: the viewer is an admin who switched their admin powers off (the account switcher), so `user.isAdmin` is false. */
   devAdminOff: boolean;
+  /** SITE_DORMANT: the site is resting between Bingos and only Site Admins can write. */
+  siteDormant: boolean;
   logout: () => Promise<void>;
   /** Replaces the viewer's record with a fresher one the server sent back (e.g. after marking the Tutorial seen). */
   updateUser: (user: User) => void;
@@ -30,6 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [devMode, setDevMode] = useState(cached?.devMode ?? false);
   const [isOwner, setIsOwner] = useState(cached?.isOwner ?? false);
   const [devAdminOff, setDevAdminOff] = useState(cached?.devAdminOff ?? false);
+  // The page's injected config says at once, before any request (the login page makes none); /api/me, which also says,
+  // is the fallback under the Vite dev server, where nothing is injected.
+  const [siteDormant, setSiteDormant] = useState(window.__APP_CONFIG__?.siteDormant ?? false);
   const [loading, setLoading] = useState(!cached);
   const [confirmed, setConfirmed] = useState(false);
 
@@ -42,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setDevMode(data?.devMode ?? false);
         setIsOwner(data?.isOwner ?? false);
         setDevAdminOff(data?.devAdminOff ?? false);
+        if (typeof data?.siteDormant === "boolean") setSiteDormant(data.siteDormant);
         if (next)
           writeAuthCache(__BUILD_ID__, {
             user: next,
@@ -84,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeAuthCache(__BUILD_ID__, { user: next, devMode, isOwner, devAdminOff });
   };
 
-  return <AuthContext.Provider value={{ user, loading, confirmed, devMode, isOwner, devAdminOff, logout, updateUser, refresh }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, confirmed, devMode, isOwner, devAdminOff, siteDormant, logout, updateUser, refresh }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {
