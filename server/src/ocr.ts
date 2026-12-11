@@ -8,7 +8,7 @@ import { log } from "./log";
 import { siteDormant } from "./dormant";
 import { createRemoteRecognizer } from "./ocrClient";
 import { OcrImageError, OcrUnavailableError } from "./ocrErrors";
-import { googleVisionApiKey, googleVisionTimeoutMs, ocrRequestTimeoutMs, ocrServiceUrl } from "./ocrConfig";
+import { googleVisionApiKey, googleVisionTimeoutMs, localOcrDisabled, ocrRequestTimeoutMs, ocrServiceUrl } from "./ocrConfig";
 import { createGoogleVisionRecognizer } from "./ocrGoogle";
 import { createLimiter, type OcrPriority } from "./ocrScheduler";
 import { createTextReader, SkippedForCooldown, withFallback, type FallbackPrimary, type TextRecognizer } from "./ocrText";
@@ -47,7 +47,10 @@ async function recognizeInProcess(buffer: Buffer, priority: OcrPriority): Promis
   return recognizeLocally(buffer, priority);
 }
 
-const recognizeWithLocalEngine: TextRecognizer = (buffer, priority) => {
+// With LOCAL_OCR_DISABLED there is no local engine at all: Cloud Vision's failures (and every screenshot, without its key)
+// end here as a 503 for the analysis, and the submission itself is unaffected.
+const recognizeWithLocalEngine: TextRecognizer = async (buffer, priority) => {
+  if (localOcrDisabled()) throw new OcrUnavailableError("only Cloud Vision reads screenshots here");
   const url = ocrServiceUrl();
   return url ? createRemoteRecognizer({ url, timeoutMs: ocrRequestTimeoutMs() })(buffer, priority) : recognizeInProcess(buffer, priority);
 };
@@ -87,7 +90,7 @@ const recognizeText: TextRecognizer = createTextReader((buffer, priority) =>
  * first real request retries.
  */
 export async function warmOcr(): Promise<void> {
-  if (ocrServiceUrl()) return;
+  if (ocrServiceUrl() || localOcrDisabled()) return;
   const { warmOcrEngine } = await import("./ocrEngine");
   await warmOcrEngine();
 }

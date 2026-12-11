@@ -14,11 +14,21 @@ export function ocrConcurrency(value: string | undefined = process.env.OCR_CONCU
 }
 
 /**
+ * LOCAL_OCR_DISABLED=true: Cloud Vision is the only reader. The local engine (in-process, or the OCR service) is never
+ * used, so a screenshot Cloud Vision can't read fails cleanly with OcrUnavailableError instead of loading a ~1 GB model
+ * into a small machine (Fly, docs/fly-and-dormant-plan.md).
+ */
+export function localOcrDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.LOCAL_OCR_DISABLED === "true";
+}
+
+/**
  * Whether to load the OCR model in the background when the server starts: in production by default, and anywhere
- * with OCR_WARMUP set to "true" or "false". Never when OCR is switched off, or the site is dormant (SITE_DORMANT).
+ * with OCR_WARMUP set to "true" or "false". Never when OCR is switched off, the local engine is (LOCAL_OCR_DISABLED), or
+ * the site is dormant (SITE_DORMANT).
  */
 export function shouldWarmOcr(env: Record<string, string | undefined> = process.env): boolean {
-  if (env.SCREENSHOT_OCR_DISABLED === "true" || siteDormant(env)) return false;
+  if (env.SCREENSHOT_OCR_DISABLED === "true" || localOcrDisabled(env) || siteDormant(env)) return false;
   if (env.OCR_WARMUP === "true") return true;
   if (env.OCR_WARMUP === "false") return false;
   return env.NODE_ENV === "production";

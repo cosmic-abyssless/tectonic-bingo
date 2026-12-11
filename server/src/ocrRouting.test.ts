@@ -50,6 +50,7 @@ async function stopService(): Promise<void> {
 beforeEach(() => {
   vi.stubEnv("OCR_URL", "");
   vi.stubEnv("GOOGLE_VISION_API_KEY", "");
+  vi.stubEnv("LOCAL_OCR_DISABLED", "");
   engine.recognizeLocally.mockReset().mockResolvedValue(["local pikachu"]);
   engine.warmOcrEngine.mockReset().mockResolvedValue(undefined);
   remoteReads.mockReset();
@@ -122,6 +123,18 @@ describe("analysing a screenshot", () => {
     const levels = written().map((line) => (JSON.parse(line) as { level: string }).level);
     expect(levels).toContain("warn");
     expect(levels).not.toContain("error");
+  });
+
+  it("with LOCAL_OCR_DISABLED and no Cloud Vision key, fails with a 503 instead of reading in-process or calling the service", async () => {
+    vi.stubEnv("LOCAL_OCR_DISABLED", "true");
+    vi.stubEnv("OCR_URL", await serve());
+    const { db } = createTestDb();
+
+    const error = await analyzeSubmissionScreenshot(db, bingo, team, shot("no reader")).catch((e) => e);
+
+    expect(error).toMatchObject({ name: "OcrUnavailableError", status: 503 });
+    expect(engine.recognizeLocally).not.toHaveBeenCalled();
+    expect(remoteReads).not.toHaveBeenCalled();
   });
 
   it("recovers by itself once the service is back", async () => {
@@ -225,6 +238,26 @@ describe("analysing a screenshot with Cloud Vision", () => {
     expect(engine.recognizeLocally).toHaveBeenCalledTimes(2);
   });
 
+  it("with LOCAL_OCR_DISABLED, fails cleanly with a 503 when Cloud Vision is down, never loading the local engine", async () => {
+    vi.stubEnv("LOCAL_OCR_DISABLED", "true");
+    googleAnswers(503, { error: { message: "unavailable" } });
+    const { db } = createTestDb();
+
+    const error = await analyzeSubmissionScreenshot(db, bingo, team, shot("google down, no local engine")).catch((e) => e);
+
+    expect(error).toMatchObject({ name: "OcrUnavailableError", status: 503 });
+    expect(engine.recognizeLocally).not.toHaveBeenCalled();
+    expect(levels()).not.toContain("error");
+  });
+
+  it("with LOCAL_OCR_DISABLED, still reads with Cloud Vision when it answers", async () => {
+    vi.stubEnv("LOCAL_OCR_DISABLED", "true");
+    googleAnswers(200, { responses: [{ fullTextAnnotation: { text: "google pikachu" } }] });
+    const { db } = createTestDb();
+
+    expect((await analyzeSubmissionScreenshot(db, bingo, team, shot("google only"))).extractedText).toEqual(["google pikachu"]);
+  });
+
   it("falls back for an image Cloud Vision won't take, which the local engine may still read", async () => {
     googleAnswers(200, { responses: [{ error: { code: 3, message: "Bad image data." } }] });
     const { db } = createTestDb();
@@ -248,6 +281,12 @@ describe("warmOcr", () => {
   it("loads the engine in-process when there is no OCR service", async () => {
     await warmOcr();
     expect(engine.warmOcrEngine).toHaveBeenCalledTimes(1);
+  });
+
+  it("never loads the engine with LOCAL_OCR_DISABLED", async () => {
+    vi.stubEnv("LOCAL_OCR_DISABLED", "true");
+    await warmOcr();
+    expect(engine.warmOcrEngine).not.toHaveBeenCalled();
   });
 
   it("leaves the model to the OCR service when there is one", async () => {
