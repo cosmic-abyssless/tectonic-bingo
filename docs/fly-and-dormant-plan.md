@@ -141,6 +141,46 @@ config. No generator work: dormant mode is a server setting, not something Playe
   `infra/push-fly-secrets.ps1` checks then imports them with `fly secrets import --stage`, replacing `push-env`. The R2
   bucket and its token stay in `r2.tf`.
 
+### Phase 2 as built (2026-12-11), and where it differs from the above
+
+- **The Fly image is the Dockerfile's `fly` target**, not the default image. It adds the two binaries, `litestream.yml` and
+  the backup scripts, and it **starts as root**: a new Fly volume is mounted root-owned, so the entrypoint hands `/data` to
+  `node` (only what isn't `node`'s already, never across a link or off the volume) and then re-runs itself as `node` with
+  `setpriv --no-new-privs`. The default target (what the box runs, smoke-tests and restore-drills) is unchanged and still
+  starts as `node`; a separate target kept it that way, where flipping the shared image to root would have changed every role
+  on the box.
+- **The role** is `deploy/fly-start.sh`. RESTORE_PREFIX, when set, wins as planned, so leaving it set after the cutover would
+  restore a lost volume from the box's stale prefix: `app-env.tf` marks it for removal and `push-fly-secrets` prints the
+  `fly secrets unset` for it. The database restores into a side file moved into place when complete, and the uploads restore
+  leaves a marker until it finishes, so a machine stopped partway (Fly stops idle machines) carries on at the next boot
+  instead of starting on half the files. A missing replica or uploads prefix is an empty start, not an error.
+- **No backup settings, no start.** It refuses unless `BACKUP_DISABLED=true` is set *and* no `BACKUP_*` setting is, for a
+  local try; both at once is refused too, so the opt-out can't silently switch a configured app's backups off.
+- **The dead-man's switch** now pings with node when there is no `wget` (the Fly image has none), and the replication-lag
+  check means the same beside Litestream: a Litestream that runs but can't reach the bucket keeps the app up, and that check is
+  what notices. A stopped machine runs no nightly copy, but each boot runs one after `BACKUP_START_DELAY`.
+- **`LOCAL_OCR_DISABLED`** switches off the whole local engine (in-process and the `ocr` service), and the model warm-up.
+- **`BASIC_AUTH`** also leaves `/api/health` open, and refuses to start on a malformed value. bcrypt runs once per process
+  for the right password (then a SHA-256 compared in constant time), since a browser sends the header with every request.
+  It reuses the hash OpenTofu already made for Caddy (`$2a$10$`, read by `bcryptjs`, the server's only new dependency).
+  **WebSocket upgrades are not asked for it**: they never pass through Express, browsers don't reliably send Basic credentials
+  on them, and a socket already needs a logged-in session, which can only be had through pages behind the password.
+- **fly.toml**: `kill_signal = "SIGTERM"` (Fly's default is SIGINT; both stop the app cleanly, TERM matches Docker). Both
+  apps start with `SITE_DORMANT = "true"`. Staging's `[env]` keeps the box's `NODE_ENV = "staging"`,
+  `DEV_LOGIN_ENABLED = "true"` and `COOKIE_SECURE = "true"`. `CLIENT_URL` is each app's real address, so Discord login works
+  once DNS points at Fly; before that, check staging on `*.fly.dev` with dev-login.
+- **Workflow**: a new `.github/workflows/fly-deploy.yml`; the box's `deploy.yml` is now Run workflow only (no push trigger)
+  until phase 5. **Two deploy tokens** (`FLY_API_TOKEN_STAGING`, `FLY_API_TOKEN_PRODUCTION`, each `fly tokens create deploy`
+  for its app), not one: production deploys staging's image by **copying it** (pull staging's digest with staging's token,
+  check its revision label is the commit, push it into production's repository with production's token, deploy that tag, then
+  check production runs the pushed digest). Fly documents cross-app images within an organization but not for app-scoped
+  tokens, and an org token would let a leaked secret touch every app; the copy needs neither.
+- **Secrets**: `infra/push-fly-secrets.ps1` (and `.sh`) sits beside `push-env` until phase 5 rather than replacing it. The keys a
+  toml sets in `[env]` are left out of the secrets (a secret would override the toml), as are empty values. The box's
+  production can be made dormant for the cutover with one line, `box_site_dormant` in `app-env.tf`; while false its env file
+  renders exactly as before.
+- **Drill**: `deploy/fly-boot-drill.sh`, run by CI's image job next to the restore drill (about 40 s).
+
 ## Phase 3: cutover (the user runs it; Mico changes DNS)
 
 Written as a runbook in `docs/fly.md`, staging first, every step with its check:
@@ -155,8 +195,11 @@ Written as a runbook in `docs/fly.md`, staging first, every step with its check:
 5. **Production:** deploy the box with `SITE_DORMANT=true` (no writes from here on), stop its api and Litestream after a
    final flush, run a last uploads backup, then deploy Fly production (restores from `production`, replicates to
    `fly-production`). Check it on its `*.fly.dev` address.
-6. Mico points `tectonic.bingo` and `www` at Fly (A/AAAA to the app's shared IPv4 and IPv6; `fly certs add` for both names).
+6. Mico points `tectonic.bingo` and `www` at Fly (A/AAAA to the app's shared IPv4 and IPv6; `fly certs add` for both names),
+   and `staging.tectonic.bingo` at the staging app the same way (its `CLIENT_URL` and Discord callback are that name).
    Check the cert and a login.
+6a. Once both run on Fly: remove `fly_restore_prefix` from `app-env.tf`, push, and `fly secrets unset RESTORE_PREFIX` on both
+   apps.
 7. Lengthen the healthchecks.io backup check's period while dormant: a stopped machine doesn't run the nightly backup.
    (Daily Fly volume snapshots cover uploads in between.)
 
@@ -171,6 +214,6 @@ a deploy smoke test and a restore check from `fly-production` into a scratch dir
 `tofu destroy` of the server, firewall and SSH key; release the primary IP (remove `prevent_destroy` first); delete the
 `DEPLOY_*` GitHub secrets and deploy key. Remove what only served the box: `deploy/deploy.sh`, `stack.yml`, `edge.yml`,
 `Caddyfile`, `ssh-entry.sh`, `bootstrap-box.sh`, `init-env.sh`, `refresh-staging.sh`, the zero-downtime tests, `infra/hetzner.tf`,
-`keys.tf`, `cloud-init.yaml.tftpl` and the push-env tools. `restore.sh`, the restore drill and `litestream.yml` stay. Rewrite
+`keys.tf`, `cloud-init.yaml.tftpl`, the push-env tools and the box's Deploy workflow (`.github/workflows/deploy.yml`). `restore.sh`, the restore drill and `litestream.yml` stay. Rewrite
 `deploy/README.md` for Fly, and mark `docs/zero-downtime-deploy-plan.md` and `docs/infrastructure-as-code-plan.md` as
 superseded.
