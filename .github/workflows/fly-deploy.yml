@@ -65,10 +65,12 @@ jobs:
       action: ${{ steps.r.outputs.action }}
       sha: ${{ steps.r.outputs.sha }}
       skip_staging_check: ${{ steps.r.outputs.skip_staging_check }}
+      ready: ${{ steps.r.outputs.ready }}
     steps:
       - id: r
         env:
           EVENT: ${{ github.event_name }}
+          HAS_STAGING_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING != '' }}
           IN_ENVIRONMENT: ${{ inputs.environment }}
           IN_ACTION: ${{ inputs.action }}
           IN_SHA: ${{ inputs.sha }}
@@ -89,10 +91,18 @@ jobs:
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "the commit must be a full 40-character sha"; exit 1; }
           [[ "$skip" =~ ^(true|false)$ ]] || { echo "bad skip flag"; exit 1; }
           { echo "environment=$environment"; echo "action=$action"; echo "sha=$sha"; echo "skip_staging_check=$skip"; } >>"$GITHUB_OUTPUT"
+          # Until the Fly apps exist (the cutover, phase 3) a merge has nowhere to go: say so rather than fail every push.
+          ready=true
+          if [ "$EVENT" = push ] && [ "$HAS_STAGING_TOKEN" != true ]; then
+            ready=false
+            echo "::notice::FLY_API_TOKEN_STAGING is not set yet, so nothing was deployed to Fly (docs/fly-and-dormant-plan.md, phase 3)"
+          fi
+          echo "ready=$ready" >>"$GITHUB_OUTPUT"
           echo "### $action $environment (Fly) @ ${sha:0:12}" >>"$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: resolve
+    if: needs.resolve.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment: ${{ needs.resolve.outputs.environment }}
     # One deploy per environment at a time, and never cancel one in progress: a half-finished deploy is worse than a queue.
