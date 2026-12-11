@@ -1,7 +1,7 @@
 name: Deploy
 
-# staging     Every push to main (a merged pull request) is built, shipped to the box and deployed to staging straight away,
-#             alongside CI on main rather than after it, so a merge reaches staging in a couple of minutes. The pull request's
+# staging     (Run workflow only since the move to Fly, see `on:` below.) Every push to main (a merged pull request) was built,
+#             shipped to the box and deployed to staging straight away, alongside CI on main rather than after it. The pull request's
 #             own CI already passed on the merged code; CI on main still runs and is what production waits for.
 # production  "Run workflow" (Actions tab, environment: production). It deploys the image staging is already running:
 #             nothing is built or shipped, so production gets exactly the bytes that were tested. It refuses a commit whose CI
@@ -29,12 +29,11 @@ name: Deploy
 #                       the release's commits and where it is deployed
 # Variables (optional): STAGING_URL, PRODUCTION_URL, e.g. https://staging.tectonic.bingo, for a check from outside after a deploy.
 
+# The site is moving to Fly.io (docs/fly-and-dormant-plan.md): merges to main now deploy Fly's staging (fly-deploy.yml), so this
+# workflow no longer runs on a push. It stays, Run workflow only, so the box can still be deployed until the cutover and kept
+# until Hetzner is retired (phase 5). On the box, staging is no longer updated by itself; production still deploys only the
+# commit the box's staging runs, so deploy the box's staging first.
 on:
-  push:
-    branches: [main]
-    # A Markdown-only merge ships nothing, so staging keeps the image it has. Run workflow still deploys any commit.
-    paths-ignore:
-      - "**.md"
   workflow_dispatch:
     inputs:
       environment:

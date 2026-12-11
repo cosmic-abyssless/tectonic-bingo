@@ -1,0 +1,303 @@
+name: Deploy (Fly)
+
+# The site on Fly.io (docs/fly-and-dormant-plan.md), the same shape as the box's Deploy workflow (deploy.yml):
+#
+# staging     Every push to main (a merged pull request) builds the Fly image (`--target fly`), pushes it to Fly's registry as
+#             registry.fly.io/tectonic-bingo-staging:<commit> and deploys it, alongside CI on main rather than after it. A push
+#             whose commit is older than what staging already runs is skipped (runs can finish out of order).
+# production  "Run workflow" (environment: production). It deploys the image staging is running, byte for byte: the digest
+#             staging's machines run is pulled from staging's repository, checked to be this commit's build (its revision
+#             label), pushed into production's own repository under the commit's tag, and deployed; afterwards production
+#             must run that digest. Nothing is rebuilt. It refuses a commit
+#             CI on main has not passed (it waits for one still running) and one staging is not running.
+# rollback    The same button with action: rollback and the commit to go back to (`fly releases -a <app> --image` lists what
+#             ran before). Its image must already be in that app's repository, which is true of every commit deployed there.
+#
+# Why copy the image rather than deploy staging's repository straight to production: a deploy token is limited to one app, and
+# Fly documents cross-app images only within an organization, not for app-scoped tokens. Copying needs each token only for its
+# own app, so a leaked staging token can never deploy production. The production job holds both (it reads staging).
+#
+# A deploy stops the machine and starts the new one (fly/*.toml, strategy immediate: one SQLite volume, one machine): a few
+# seconds of downtime, open pages reconnect.
+#
+# Secrets (repository secrets; see deploy.yml's header on environments):
+#   FLY_API_TOKEN_STAGING     `fly tokens create deploy -a tectonic-bingo-staging`
+#   FLY_API_TOKEN_PRODUCTION  `fly tokens create deploy -a tectonic-bingo`
+#   SENTRY_AUTH_TOKEN         as in deploy.yml (optional)
+
+on:
+  push:
+    branches: [main]
+    # A Markdown-only merge ships nothing, so staging keeps the image it has. Run workflow still deploys any commit.
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+      action:
+        description: What to do
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      sha:
+        description: Commit to deploy (default, the head of main; production only accepts what staging runs). Required for a rollback.
+        type: string
+        required: false
+      skip_staging_check:
+        description: "EMERGENCY: build this commit and deploy it to production without staging running it (a hotfix)."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  # Production reads the result of CI on main for the commit it deploys.
+  actions: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.r.outputs.environment }}
+      action: ${{ steps.r.outputs.action }}
+      sha: ${{ steps.r.outputs.sha }}
+      skip_staging_check: ${{ steps.r.outputs.skip_staging_check }}
+    steps:
+      - id: r
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_ENVIRONMENT: ${{ inputs.environment }}
+          IN_ACTION: ${{ inputs.action }}
+          IN_SHA: ${{ inputs.sha }}
+          IN_SKIP: ${{ inputs.skip_staging_check }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = push ]; then
+            environment=staging; action=deploy; sha="$HEAD_SHA"; skip=false
+          else
+            environment="$IN_ENVIRONMENT"; action="$IN_ACTION"; skip="$IN_SKIP"
+            if [ "$action" = rollback ] && [ -z "$IN_SHA" ]; then echo "::error::a rollback needs the commit to go back to (sha)"; exit 1; fi
+            sha="${IN_SHA:-$HEAD_SHA}"
+          fi
+          # Inputs are untrusted text: check each is exactly what it should be before anything uses it.
+          [[ "$environment" =~ ^(staging|production)$ ]] || { echo "bad environment"; exit 1; }
+          [[ "$action" =~ ^(deploy|rollback)$ ]] || { echo "bad action"; exit 1; }
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "the commit must be a full 40-character sha"; exit 1; }
+          [[ "$skip" =~ ^(true|false)$ ]] || { echo "bad skip flag"; exit 1; }
+          { echo "environment=$environment"; echo "action=$action"; echo "sha=$sha"; echo "skip_staging_check=$skip"; } >>"$GITHUB_OUTPUT"
+          echo "### $action $environment (Fly) @ ${sha:0:12}" >>"$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: resolve
+    runs-on: ubuntu-latest
+    environment: ${{ needs.resolve.outputs.environment }}
+    # One deploy per environment at a time, and never cancel one in progress: a half-finished deploy is worse than a queue.
+    concurrency:
+      group: fly-deploy-${{ needs.resolve.outputs.environment }}
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ needs.resolve.outputs.environment }}
+      ACTION: ${{ needs.resolve.outputs.action }}
+      SHA: ${{ needs.resolve.outputs.sha }}
+      SKIP_STAGING_CHECK: ${{ needs.resolve.outputs.skip_staging_check }}
+      EVENT: ${{ github.event_name }}
+      HAS_SENTRY_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+      STAGING_APP: tectonic-bingo-staging
+      PRODUCTION_APP: tectonic-bingo
+      STAGING_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING }}
+      PRODUCTION_TOKEN: ${{ secrets.FLY_API_TOKEN_PRODUCTION }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Refuse a commit that is not on main
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main. Only commits on main are deployed."; exit 1; }
+
+      - name: Require CI on main to have passed for this commit
+        if: env.TARGET == 'production' && env.ACTION == 'deploy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            query="repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main&per_page=1"
+            run=$(gh api "$query" --jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.html_url)"')
+            read -r status conclusion url <<<"$run"
+            if [ -z "$run" ] || [ "$run" = "null null null" ]; then
+              echo "::error::there is no CI run on main for $SHA. Only a commit CI has passed on main is deployed to production."; exit 1
+            fi
+            if [ "$status" = completed ]; then
+              [ "$conclusion" = success ] && { echo "CI passed: $url"; exit 0; }
+              echo "::error::CI on main did not pass for $SHA ($conclusion): $url"; exit 1
+            fi
+            echo "CI on main is $status for $SHA, waiting ($url)"
+            sleep 20
+          done
+          echo "::error::CI on main did not finish within 20 minutes for $SHA"; exit 1
+
+      - name: Check the tokens are set
+        run: |
+          set -euo pipefail
+          [ -n "$STAGING_TOKEN" ] || { echo "::error::the FLY_API_TOKEN_STAGING secret is not set (see the header of this workflow)"; exit 1; }
+          if [ "$TARGET" = production ] && [ -z "$PRODUCTION_TOKEN" ]; then echo "::error::the FLY_API_TOKEN_PRODUCTION secret is not set"; exit 1; fi
+          # The token and app every later step acts on, unless it says otherwise.
+          if [ "$TARGET" = production ]; then app="$PRODUCTION_APP"; else app="$STAGING_APP"; fi
+          echo "APP=$app" >>"$GITHUB_ENV"
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      # What an app's machines run: "<commit> <digest>" for each, from the image Fly recorded for it. The commit is the image's
+      # revision label (the Dockerfile sets it), else its tag (every image here is tagged with its commit).
+      - name: Define a helper
+        run: |
+          cat >/tmp/running.sh <<'EOF'
+          #!/usr/bin/env bash
+          # running.sh APP: one line per machine, "<commit> <digest>"
+          set -euo pipefail
+          flyctl machines list -a "$1" --json |
+            jq -r '.[] | .image_ref | "\((.labels // {})["org.opencontainers.image.revision"] // .tag // "none") \(.digest // "none")"'
+          EOF
+          chmod +x /tmp/running.sh
+
+      # Runs from a push can finish out of order: never put an older commit over a newer one on staging by itself.
+      - name: Skip a push older than what staging runs
+        id: stale
+        if: env.EVENT == 'push'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING }}
+        run: |
+          set -euo pipefail
+          live="$(/tmp/running.sh "$STAGING_APP" | awk '{print $1}' | head -1 || true)"
+          if [[ "$live" =~ ^[0-9a-f]{40}$ ]] && [ "$live" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$live" 2>/dev/null; then
+            echo "staging already runs ${live:0:12}, which is newer than ${SHA:0:12}: skipping" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.stale.outputs.skip != 'true' && env.ACTION == 'deploy'
+        uses: docker/setup-buildx-action@v3
+
+      # Staging builds; so does an emergency production deploy, into production's own repository.
+      - name: Log in to Fly's registry for the build
+        if: steps.stale.outputs.skip != 'true' && env.ACTION == 'deploy' && (env.TARGET == 'staging' || env.SKIP_STAGING_CHECK == 'true')
+        env:
+          FLY_API_TOKEN: ${{ env.TARGET == 'production' && secrets.FLY_API_TOKEN_PRODUCTION || secrets.FLY_API_TOKEN_STAGING }}
+        run: flyctl auth docker
+
+      - name: Build and push the image
+        if: steps.stale.outputs.skip != 'true' && env.ACTION == 'deploy' && (env.TARGET == 'staging' || env.SKIP_STAGING_CHECK == 'true')
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: fly
+          push: true
+          tags: registry.fly.io/${{ env.APP }}:${{ needs.resolve.outputs.sha }}
+          build-args: SENTRY_RELEASE=${{ needs.resolve.outputs.sha }}
+          secrets: |
+            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Production, normally: the exact image staging runs, copied into production's repository.
+      - name: Find the image staging runs
+        if: env.TARGET == 'production' && env.ACTION == 'deploy' && env.SKIP_STAGING_CHECK != 'true'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING }}
+        run: |
+          set -euo pipefail
+          running="$(/tmp/running.sh "$STAGING_APP" | sort -u)"
+          echo "staging runs: $running"
+          [ "$(wc -l <<<"$running")" = 1 ] || { echo "::error::staging's machines don't all run the same image: deploy staging again first"; exit 1; }
+          read -r revision digest <<<"$running"
+          [ "$revision" = "$SHA" ] || { echo "::error::staging runs ${revision:0:12}, not ${SHA:0:12}. Production only deploys what staging runs: deploy it to staging first (or, in an emergency, skip_staging_check)."; exit 1; }
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::could not read the digest of staging's image ($digest)"; exit 1; }
+          echo "STAGING_DIGEST=$digest" >>"$GITHUB_ENV"
+
+      - name: Copy it into production's repository
+        if: env.TARGET == 'production' && env.ACTION == 'deploy' && env.SKIP_STAGING_CHECK != 'true'
+        run: |
+          set -euo pipefail
+          source="registry.fly.io/$STAGING_APP@$STAGING_DIGEST"
+          target="registry.fly.io/$PRODUCTION_APP:$SHA"
+          FLY_API_TOKEN="$STAGING_TOKEN" flyctl auth docker
+          docker pull "$source"
+          label="$(docker image inspect "$source" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          [ "$label" = "$SHA" ] || { echo "::error::the pulled image is the build of $label, not $SHA"; exit 1; }
+          docker tag "$source" "$target"
+          # One set of credentials per registry host: production's replaces staging's from here on.
+          FLY_API_TOKEN="$PRODUCTION_TOKEN" flyctl auth docker
+          docker push "$target"
+          digest="$(docker image inspect "$target" --format '{{ range .RepoDigests }}{{ println . }}{{ end }}' | sed -n "s|^registry.fly.io/$PRODUCTION_APP@||p" | head -1)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::could not read the pushed image's digest"; exit 1; }
+          echo "EXPECTED_DIGEST=$digest" >>"$GITHUB_ENV"
+          echo "copied $source to $target ($digest)"
+
+      - name: Choose the image
+        if: steps.stale.outputs.skip != 'true'
+        run: echo "IMAGE=registry.fly.io/$APP:$SHA" >>"$GITHUB_ENV"
+
+      - name: Check a rollback's image is there
+        if: env.ACTION == 'rollback'
+        env:
+          FLY_API_TOKEN: ${{ env.TARGET == 'production' && secrets.FLY_API_TOKEN_PRODUCTION || secrets.FLY_API_TOKEN_STAGING }}
+        run: |
+          set -euo pipefail
+          flyctl auth docker
+          docker manifest inspect "$IMAGE" >/dev/null || { echo "::error::$IMAGE is not in $APP's repository: only a commit once deployed to $TARGET can be rolled back to"; exit 1; }
+
+      - name: Deploy
+        if: steps.stale.outputs.skip != 'true'
+        env:
+          FLY_API_TOKEN: ${{ env.TARGET == 'production' && secrets.FLY_API_TOKEN_PRODUCTION || secrets.FLY_API_TOKEN_STAGING }}
+        run: flyctl deploy -c "fly/$TARGET.toml" --image "$IMAGE"
+
+      - name: Check what runs now
+        if: steps.stale.outputs.skip != 'true'
+        env:
+          FLY_API_TOKEN: ${{ env.TARGET == 'production' && secrets.FLY_API_TOKEN_PRODUCTION || secrets.FLY_API_TOKEN_STAGING }}
+        run: |
+          set -euo pipefail
+          running="$(/tmp/running.sh "$APP" | sort -u)"
+          echo "$APP runs: $running"
+          [ "$(awk '{print $1}' <<<"$running" | sort -u)" = "$SHA" ] || { echo "::error::$APP does not run ${SHA:0:12} after the deploy"; exit 1; }
+          # A copy of staging's image must be the copy that was pushed, not some other image under that tag.
+          if [ -n "${EXPECTED_DIGEST:-}" ] && [ "$(awk '{print $2}' <<<"$running" | sort -u)" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::$APP runs $(awk '{print $2}' <<<"$running" | sort -u), not the image copied from staging ($EXPECTED_DIGEST)"; exit 1
+          fi
+
+      # From outside, through Fly's proxy, which starts a stopped machine. The first boot on a new volume restores the uploads
+      # before it listens, so this waits up to three minutes.
+      - name: Check the site from outside
+        if: steps.stale.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          url="https://$APP.fly.dev"
+          for _ in $(seq 1 36); do
+            if curl -fsS --max-time 10 "$url/health" | grep -q '"ok":true'; then echo "$url/health is up"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::$url/health did not answer"; exit 1
+
+      # As in deploy.yml: the release's commits and where it now runs. Never fails a deploy that has already happened.
+      - name: Record the release in Sentry
+        if: steps.stale.outputs.skip != 'true' && env.ACTION == 'deploy' && env.HAS_SENTRY_TOKEN == 'true'
+        continue-on-error: true
+        uses: getsentry/action-release@v3
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: tectonic-l9
+        with:
+          release: ${{ needs.resolve.outputs.sha }}
+          projects: tectonic-server tectonic-client
+          environment: ${{ needs.resolve.outputs.environment }}
+          set_commits: auto
+          ignore_missing: true
