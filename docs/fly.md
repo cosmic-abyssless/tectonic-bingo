@@ -72,9 +72,10 @@ The box keeps serving, read-only, until DNS points at Fly, so the site is never 
 4. Settings and secrets: `cd infra; tofu plan` (only locals and outputs change), `tofu apply`, `cd ..`, then
    `.\infra\push-fly-secrets.ps1` (shows what it would set, by name) and `.\infra\push-fly-secrets.ps1 -Write`. Optionally
    `fly secrets set BACKUP_PING_URL=<a healthchecks.io URL> -a <app> --stage`.
-5. Deploy tokens for GitHub: `fly tokens create deploy -a tectonic-bingo-staging` and `fly tokens create deploy -a
-   tectonic-bingo`; add them as the repository secrets `FLY_API_TOKEN_STAGING` and `FLY_API_TOKEN_PRODUCTION` (paste straight
-   into GitHub, and keep a copy in Bitwarden).
+5. Deploy tokens for GitHub, made in the Fly dashboard (the org token `env.ps1` sets can't create tokens: Fly lets only a
+   signed-in user do that): each app > Tokens > Create deploy token. Paste each straight into GitHub, repository Settings >
+   Secrets and variables > Actions, as `FLY_API_TOKEN_STAGING` and `FLY_API_TOKEN_PRODUCTION`. No copy needs keeping: a new
+   one can be made any time.
 
 ### 2. Staging
 
