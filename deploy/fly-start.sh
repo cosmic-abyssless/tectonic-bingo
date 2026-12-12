@@ -68,7 +68,9 @@ if [ ! -e "$db" ]; then
   fi
 fi
 
-if [ -e "$pending" ] || [ -z "$(ls -A "$uploads")" ]; then
+# No FILES, not no entries: the server makes empty folders (tiles/) at its first start, so a restore that found nothing
+# (an empty bucket) would otherwise never run again.
+if [ -e "$pending" ] || [ -z "$(find "$uploads" -type f -print -quit)" ]; then
   touch "$pending"
   say "restoring the uploads from $BACKUP_BUCKET/$from/uploads"
   # Copies only what is missing, so carrying on after a stop costs only what is left. Nothing there is not an error.
