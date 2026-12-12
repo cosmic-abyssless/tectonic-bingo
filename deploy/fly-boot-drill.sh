@@ -61,6 +61,11 @@ wait_log() {
   fail "the app never logged '$1'"
 }
 
+step "Checking the image can verify a real bucket's certificate"
+# The local bucket below is plain HTTP, so it can't catch a missing CA bundle; R2 is HTTPS, and rclone has no bundle of its own.
+docker run --rm --entrypoint sh "$image" -c 'test -s /etc/ssl/certs/ca-certificates.crt' ||
+  fail "the image has no CA bundle (/etc/ssl/certs/ca-certificates.crt): rclone could not reach R2"
+
 step "Setting up a local bucket and a dead-man's switch"
 docker network create "$net" >/dev/null
 docker volume create "$v_s3" >/dev/null

@@ -21,8 +21,8 @@ name: Deploy (Fly)
 # seconds of downtime, open pages reconnect.
 #
 # Secrets (repository secrets; see deploy.yml's header on environments):
-#   FLY_API_TOKEN_STAGING     `fly tokens create deploy -a tectonic-bingo-staging`
-#   FLY_API_TOKEN_PRODUCTION  `fly tokens create deploy -a tectonic-bingo`
+#   FLY_API_TOKEN_STAGING     a deploy token for tectonic-bingo-staging (Fly dashboard > the app > Tokens; docs/fly.md)
+#   FLY_API_TOKEN_PRODUCTION  a deploy token for tectonic-bingo (the same, for production)
 #   SENTRY_AUTH_TOKEN         as in deploy.yml (optional)
 
 on:

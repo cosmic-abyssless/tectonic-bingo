@@ -72,15 +72,19 @@ The box keeps serving, read-only, until DNS points at Fly, so the site is never 
 4. Settings and secrets: `cd infra; tofu plan` (only locals and outputs change), `tofu apply`, `cd ..`, then
    `.\infra\push-fly-secrets.ps1` (shows what it would set, by name) and `.\infra\push-fly-secrets.ps1 -Write`. Optionally
    `fly secrets set BACKUP_PING_URL=<a healthchecks.io URL> -a <app> --stage`.
-5. Deploy tokens for GitHub: `fly tokens create deploy -a tectonic-bingo-staging` and `fly tokens create deploy -a
-   tectonic-bingo`; add them as the repository secrets `FLY_API_TOKEN_STAGING` and `FLY_API_TOKEN_PRODUCTION` (paste straight
-   into GitHub, and keep a copy in Bitwarden).
+5. Deploy tokens for GitHub, made in the Fly dashboard (the org token `env.ps1` sets can't create tokens: Fly lets only a
+   signed-in user do that): each app > Tokens > Create deploy token. Paste each straight into GitHub, repository Settings >
+   Secrets and variables > Actions, as `FLY_API_TOKEN_STAGING` and `FLY_API_TOKEN_PRODUCTION`. No copy needs keeping: a new
+   one can be made any time.
 
 ### 2. Staging
 
 1. Actions > Deploy (Fly) > Run workflow, environment staging. Its first boot restores the box's `staging` backup (database
    and uploads, about 1.5 GB, a few minutes) and then backs up to `fly-staging`. `fly logs -a tectonic-bingo-staging` shows
-   "database restored" and "uploads restored".
+   "database restored" and "uploads restored". The app only listens once the restore is done, so:
+   - the workflow's "Check the site from outside" can fail on this first deploy; that doesn't undo it;
+   - Fly sees no traffic and may stop the machine partway ("autostopping machine" in the logs). Open the health URL below to
+     wake it: the restore carries on where it stopped, it doesn't start over.
 2. Check `https://tectonic-bingo-staging.fly.dev/health`, and that the page asks for the staging password.
 3. `fly certs add staging.tectonic.bingo -a tectonic-bingo-staging`. It prints the records: ask Mico to add the
    `_acme-challenge` one first (the certificate is issued before any traffic moves), then to point `staging.tectonic.bingo`

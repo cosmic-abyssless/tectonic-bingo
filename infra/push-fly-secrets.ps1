@@ -77,7 +77,9 @@ foreach ($environment in @("staging", "production")) {
     Write-Host "== $app ($environment)"
     $listed = Invoke-Fly "secrets list -a $app --json"
     if ($listed.ExitCode -ne 0) { throw "could not list $app's secrets (does the app exist, and is FLY_API_TOKEN for its organization?): $($listed.Error)" }
-    $onFly = @($listed.Output | ConvertFrom-Json | ForEach-Object { $_.name })
+    # Windows PowerShell passes a parsed JSON array down the pipe as ONE object, so an empty list would become one blank name.
+    $parsed = $listed.Output | ConvertFrom-Json
+    $onFly = @(@($parsed) | Where-Object { $_ -and $_.name } | ForEach-Object { $_.name })
 
     foreach ($name in $desired) {
         if ($onFly -contains $name) { Write-Host "  on Fly   $name" } else { Write-Host "  new      $name" }
