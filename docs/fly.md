@@ -81,7 +81,10 @@ The box keeps serving, read-only, until DNS points at Fly, so the site is never 
 
 1. Actions > Deploy (Fly) > Run workflow, environment staging. Its first boot restores the box's `staging` backup (database
    and uploads, about 1.5 GB, a few minutes) and then backs up to `fly-staging`. `fly logs -a tectonic-bingo-staging` shows
-   "database restored" and "uploads restored".
+   "database restored" and "uploads restored". The app only listens once the restore is done, so:
+   - the workflow's "Check the site from outside" can fail on this first deploy; that doesn't undo it;
+   - Fly sees no traffic and may stop the machine partway ("autostopping machine" in the logs). Open the health URL below to
+     wake it: the restore carries on where it stopped, it doesn't start over.
 2. Check `https://tectonic-bingo-staging.fly.dev/health`, and that the page asks for the staging password.
 3. `fly certs add staging.tectonic.bingo -a tectonic-bingo-staging`. It prints the records: ask Mico to add the
    `_acme-challenge` one first (the certificate is issued before any traffic moves), then to point `staging.tectonic.bingo`

@@ -101,6 +101,9 @@ CMD ["api"]
 # to `node` (setpriv) before anything else runs. The box's image below is unchanged.
 FROM app AS fly
 USER root
+# The slim base has no CA bundle. Node carries its own, but rclone doesn't: without this it can't verify R2's certificate and
+# retries quietly forever (found on the first real deploy; the boot drill's stand-in for R2 is plain HTTP).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY deploy/litestream.yml /etc/litestream.yml
