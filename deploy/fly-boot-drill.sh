@@ -139,6 +139,8 @@ echo "OK: it stopped cleanly (exit 0, the server shut down, Litestream made its 
 step "3. The cutover: a new app restores from RESTORE_PREFIX=old and backs up to its own prefix"
 hash="$(docker run --rm --entrypoint node "$image" -e "console.log(require('bcryptjs').hashSync('drill', 4))")"
 docker volume create "$v_new" >/dev/null
+# What an earlier boot against an empty bucket leaves: the server's empty folders, no files. The restore must still run.
+docker run --rm -v "$v_new:/data" alpine:3 mkdir -p /data/uploads/tiles
 start "$v_new" new -e RESTORE_PREFIX=old -e BASIC_AUTH="team:$hash"
 log="$(docker logs "$app" 2>&1)"
 grep -q "RESTORE_PREFIX=old" <<<"$log" && grep -q "database restored" <<<"$log" && grep -q "uploads restored" <<<"$log" ||
