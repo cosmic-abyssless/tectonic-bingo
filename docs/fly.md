@@ -104,9 +104,13 @@ The box keeps serving, read-only, until DNS points at Fly, so the site is never 
 1. **The box goes read-only:** in `infra/app-env.tf` set `box_site_dormant.production = true`, then `tofu apply` and
    `.\infra\push-env.ps1 -Only production -Write`. Then Actions > Deploy (the box's workflow) > Run workflow, production, with
    `skip_staging_check` (the box's staging is off). Check tectonic.bingo shows the banner.
-2. **A last uploads copy** from the box, so the bucket has every screenshot:
-   `ssh deploy@5.161.101.213 'docker exec tectonic-production-backup-1 sh /deploy/backup-uploads.sh'` ends with
-   "backup: complete".
+2. **A last uploads copy** from the box, so the bucket has every screenshot. Not through the box's own `backup` container: it
+   mounts `/srv/tectonic/deploy`, which every deploy replaces, so after the first deploy it could no longer find its script
+   and no uploads backup ever ran (found 2026-12-11; the database backups were fine). A fresh container sees the current
+   scripts. It ends with "backup: complete" (the first full copy took about 15 minutes; later ones copy only what's new):
+   ```
+   ssh deploy@5.161.101.213 "docker run --rm --env-file /srv/tectonic/env/production.backup.env -v /srv/tectonic/data/production/uploads:/data/uploads:ro -v /srv/tectonic/data/production/sqlite:/data/sqlite:ro -v /srv/tectonic/deploy:/deploy:ro --entrypoint sh rclone/rclone:1.75.1 /deploy/backup-uploads.sh 2>&1 | tail -8"
+   ```
 3. **Fly production:** Actions > Deploy (Fly) > Run workflow, production. Its first boot restores the box's `production`
    backup (about 2.2 GB) and backs up to `fly-production`. Then compare the two databases' row counts:
    `fly ssh console -a tectonic-bingo -C "node server/dist/verifyDb.js"` and, on the box,
