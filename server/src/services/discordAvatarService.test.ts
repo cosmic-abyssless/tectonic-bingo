@@ -5,7 +5,7 @@ import type { APIGuildMember } from "discord-api-types/v10";
 import * as schema from "../db/schema";
 import { createTestDb } from "../testUtils/testDb";
 import { log } from "../log";
-import { refreshDiscordAvatars, type ReadMember } from "./discordAvatarService";
+import { refreshDiscordAvatars, startDiscordAvatarRefresh, type ReadMember } from "./discordAvatarService";
 
 let sqlite: Database.Database;
 let db: BetterSQLite3Database<typeof schema>;
@@ -32,6 +32,26 @@ function pictures() {
 }
 
 const member = (avatar: string | null, userAvatar: string | null) => ({ avatar, user: { avatar: userAvatar } }) as APIGuildMember;
+
+describe("startDiscordAvatarRefresh", () => {
+  it("schedules nothing while the site is dormant (SITE_DORMANT), even with the bot set up", () => {
+    vi.useFakeTimers();
+    vi.stubEnv("DISCORD_BOT_TOKEN", "token");
+    vi.stubEnv("DISCORD_GUILD_ID", "guild");
+    vi.stubEnv("SITE_DORMANT", "true");
+    try {
+      startDiscordAvatarRefresh(db);
+      expect(vi.getTimerCount()).toBe(0);
+      // Awake, it schedules the first round and the daily one (and the bot's client keeps timers of its own).
+      vi.stubEnv("SITE_DORMANT", "");
+      startDiscordAvatarRefresh(db);
+      expect(vi.getTimerCount()).toBeGreaterThanOrEqual(2);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("refreshDiscordAvatars", () => {
   it("stores each member's server picture and global picture, and clears a server picture for someone who left", async () => {

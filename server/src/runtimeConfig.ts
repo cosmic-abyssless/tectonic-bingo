@@ -3,11 +3,15 @@
 // them from its environment when it starts and injects them into index.html as `window.__APP_CONFIG__`; the client
 // reads that object first and falls back to its build-time values (local development, the Railway build).
 
+import { siteDormant } from "./dormant";
+
 export interface RuntimeConfig {
   /** The browser project's DSN (a different project from the server's own `SENTRY_DSN`). Empty leaves Sentry off. */
   sentryDsn?: string;
   environment?: string;
   release?: string;
+  /** SITE_DORMANT: the site-wide read-only banner, known before any request (the login page makes none). */
+  siteDormant?: boolean;
 }
 
 const pick = (...values: (string | undefined)[]): string | undefined => values.map((v) => v?.trim()).find((v) => !!v);
@@ -20,6 +24,7 @@ export function readRuntimeConfig(env: Record<string, string | undefined> = proc
     // never told its environment as production. Left undefined, the client falls back to its own build-time values.
     environment: pick(env.SENTRY_ENVIRONMENT, env.RAILWAY_ENVIRONMENT_NAME),
     release: pick(env.SENTRY_RELEASE, env.RAILWAY_GIT_COMMIT_SHA),
+    siteDormant: siteDormant(env),
   };
 }
 

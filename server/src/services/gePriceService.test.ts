@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { log } from "../log";
-import { GePriceTable } from "./gePriceService";
+import { GePriceTable, isGePriceFetchEnabled } from "./gePriceService";
 
 const MAPPING = [
   { id: 4151, name: "Abyssal whip" },
@@ -36,6 +36,14 @@ function tableAt(clock: { t: number }, wiki: ReturnType<typeof fakeWiki>, enable
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("isGePriceFetchEnabled", () => {
+  it("is on unless the E2E hook turns it off or the site is dormant (SITE_DORMANT)", () => {
+    expect(isGePriceFetchEnabled({})).toBe(true);
+    expect(isGePriceFetchEnabled({ GE_PRICES_FETCH_DISABLED: "true" })).toBe(false);
+    expect(isGePriceFetchEnabled({ SITE_DORMANT: "true" })).toBe(false);
+  });
+});
 
 describe("GePriceTable", () => {
   it("reports a non-2xx to Sentry (log.error with an error)", async () => {

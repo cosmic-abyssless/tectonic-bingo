@@ -1,0 +1,60 @@
+# Production on Fly.io (docs/fly-and-dormant-plan.md). Deployed by .github/workflows/fly-deploy.yml with the image staging
+# runs (`fly deploy -c fly/production.toml --image ...`); secrets come from infra/push-fly-secrets.ps1.
+#
+# DORMANT (now): one shared-cpu-1x with 512 MB that stops when nobody's looking and starts on the next request (about 2 s),
+# with SITE_DORMANT=true below.
+# LIVE (a Bingo is coming, two weeks before signups): in [[vm]] size = "shared-cpu-2x" and memory = "2gb"; in [http_service]
+# min_machines_running = 1; in [env] SITE_DORMANT = "false". Review and deploy: the machine restarts on the new size, a few
+# seconds. Check Fly's memory graph in the Bingo's first days and resize if needed. Going dormant again is the reverse.
+
+app = "tectonic-bingo"
+# Ashburn, where the box was.
+primary_region = "iad"
+# The server finishes in-flight requests on SIGTERM (index.ts, with its own 10 s cut-off); Litestream, its parent, then makes
+# a last sync. 20 s covers both.
+kill_signal = "SIGTERM"
+kill_timeout = 20
+# A cushion for the nightly uploads copy and the MCP replica rebuild, next to the server and Litestream, on 512 MB.
+swap_size_mb = 512
+
+# Deploys always name an image (--image); this only matters for a hand-run `fly deploy` from the repository root.
+[build]
+  build-target = "fly"
+
+# One SQLite volume attaches to one machine, so the old machine stops before the new one starts: a few seconds' downtime.
+[deploy]
+  strategy = "immediate"
+
+[env]
+  SITE_DORMANT = "true"
+  # Cloud Vision only: the local engine would load a ~1 GB model into this machine.
+  LOCAL_OCR_DISABLED = "true"
+  SENTRY_ENVIRONMENT = "production"
+  CLIENT_URL = "https://tectonic.bingo"
+  # Where this app's backups go in the bucket: its own prefix, never the box's `production` (two writers never share one).
+  BACKUP_PREFIX = "fly-production"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "15s"
+    timeout = "5s"
+    # The first boot on a new volume restores the uploads before it listens; a failing check then only delays routing.
+    grace_period = "30s"
+
+# ONE volume: /data/sqlite (the database) and /data/uploads, as deploy/fly-start.sh expects. It can grow later, never shrink.
+[mounts]
+  source = "data"
+  destination = "/data"
+  initial_size = "5gb"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

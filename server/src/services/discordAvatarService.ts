@@ -8,6 +8,7 @@ import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "../db/schema";
 import { users } from "../db/schema";
 import { log } from "../log";
+import { siteDormant } from "../dormant";
 
 type Db = BetterSQLite3Database<typeof schema>;
 
@@ -68,8 +69,9 @@ function botMemberReader(token: string, guildId: string): ReadMember {
   };
 }
 
-/** Refreshes every user's pictures soon after start, then daily. Does nothing without the bot (DISCORD_BOT_TOKEN and DISCORD_GUILD_ID). */
+/** Refreshes every user's pictures soon after start, then daily. Does nothing without the bot (DISCORD_BOT_TOKEN and DISCORD_GUILD_ID), or while the site is dormant. */
 export function startDiscordAvatarRefresh(db: Db): void {
+  if (siteDormant()) return;
   const token = process.env.DISCORD_BOT_TOKEN;
   const guildId = process.env.DISCORD_GUILD_ID;
   if (!token || !guildId) return;

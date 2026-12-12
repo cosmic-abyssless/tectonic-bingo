@@ -157,6 +157,15 @@ describe("archiveBingoCompetition", () => {
     expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
   });
 
+  it("does nothing while the site is dormant (SITE_DORMANT): no calls out", async () => {
+    vi.stubEnv("SITE_DORMANT", "true");
+    const bingo = seedBingo({ womCompetitionId: 42, stage: "complete" });
+    const fetchImpl = mockFetch([{ body: competitionBody }]);
+    await archiveBingoCompetition(db, bingo.id, new WomCompetitionClient(fetchImpl));
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
+    expect(db.select().from(schema.womPastCompetitions).all()).toEqual([]);
+  });
+
   it("does not archive a second time once already stored", async () => {
     const bingo = seedBingo({ womCompetitionId: 42, stage: "complete" });
     await archiveBingoCompetition(db, bingo.id, new WomCompetitionClient(mockFetch([{ body: competitionBody }])));

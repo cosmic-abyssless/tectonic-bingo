@@ -190,3 +190,15 @@ describe("the Inbox: the Mod panel's queue seen, and Clear", () => {
     expect(db.select().from(schema.auditLog).all()).toEqual([]);
   });
 });
+
+describe("GET /api/me's siteDormant", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Under the Vite dev server nothing injects the page's config, so the client learns it here.
+  it("says whether the site is resting between bingos (SITE_DORMANT)", async () => {
+    viewerId = player().id;
+    expect(((await (await call("GET", "/api/me")).json()) as MeResponse).siteDormant).toBe(false);
+    vi.stubEnv("SITE_DORMANT", "true");
+    expect(((await (await call("GET", "/api/me")).json()) as MeResponse).siteDormant).toBe(true);
+  });
+});

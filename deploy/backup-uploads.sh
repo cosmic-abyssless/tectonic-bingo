@@ -1,7 +1,8 @@
 #!/bin/sh
 # Copies every uploaded file that isn't in the bucket yet, checks that all of them are, and checks that the database is still
 # being replicated. Runs inside the rclone container (deploy/compose.backup.yml) with the uploads and the database directory
-# mounted read-only at /data. Its success (or failure) is what the dead-man's-switch URL is told, so ONE alert covers both
+# mounted read-only at /data, or on Fly inside the app's own container (deploy/fly-start.sh), beside Litestream: the
+# replication check means the same there, since a Litestream that runs but can't write to the bucket keeps the app up. Its success (or failure) is what the dead-man's-switch URL is told, so ONE alert covers both
 # halves of the backup.
 #
 # Uploads: a new file has a new name and is never changed afterwards (server/src/middleware/upload.ts), which is why a plain
@@ -27,7 +28,13 @@ max_lag="${BACKUP_DB_MAX_LAG:-600}"
 
 ping() {
   # Never let a failing monitor fail (or hang) the backup itself.
-  [ -n "${BACKUP_PING_URL:-}" ] && wget -q -T 10 -O /dev/null "$BACKUP_PING_URL$1" 2>/dev/null || true
+  [ -n "${BACKUP_PING_URL:-}" ] || return 0
+  if command -v wget >/dev/null 2>&1; then
+    wget -q -T 10 -O /dev/null "$BACKUP_PING_URL$1" 2>/dev/null || true
+  else
+    # The Fly image runs this next to the app, where there is node but no wget.
+    node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(10000) }).catch(() => {})' "$BACKUP_PING_URL$1" 2>/dev/null || true
+  fi
 }
 
 # Succeeds if the database has not changed since (within max_lag seconds of) the newest object Litestream put in the bucket.

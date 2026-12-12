@@ -16,6 +16,7 @@ The entrypoint picks a role from the first argument:
 | `migrate` | Applies pending migrations and exits. |
 | `ocr` | Serves the screenshot reader over HTTP (see below). Needs no database and no secrets. |
 | `verify-db [path]` | Prints a read-only health report for a database file and exits non-zero if it isn't fit to start on (see Backups and restoring). |
+| `fly` | Fly.io only, in the Dockerfile's `fly` target: restores the database and uploads from the bucket onto a new volume, migrates, starts the uploads backup and serves under Litestream, in one container (`deploy/fly-start.sh`, `docs/fly-and-dormant-plan.md`). `deploy/fly-boot-drill.sh` proves it, in CI. |
 
 Settings and secrets arrive as environment variables (`.env.docker.example` lists them). The browser gets its own Sentry
 settings from the server when it loads the page (`window.__APP_CONFIG__`, see `server/src/runtimeConfig.ts`), which is

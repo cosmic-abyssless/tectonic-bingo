@@ -571,6 +571,20 @@ describe("queueDueReads", () => {
     queueDueReads(db, queue, at(48 + 24 * 30));
     expect(queue.add).not.toHaveBeenCalled();
   });
+
+  it("queues nothing while the site is dormant (SITE_DORMANT), and a re-read says why", () => {
+    vi.stubEnv("SITE_DORMANT", "true");
+    try {
+      // A Finished Bingo still owed its final read: queued at once when not dormant (the test above).
+      const { bingoId } = seed({ stage: "complete", endedAt: at(48), players: 2 });
+      const queue = { add: vi.fn(() => true) } as unknown as WomReadQueue;
+      queueDueReads(db, queue, at(50));
+      expect(queue.add).not.toHaveBeenCalled();
+      expect(() => rereadBingo(db, bingoId, queue)).toThrow(/resting between bingos/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 // Per-boss EHB (for Effort, CONTEXT.md) and the re-read that fills it in on snapshots stored before it was kept.

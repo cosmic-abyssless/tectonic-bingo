@@ -24,6 +24,7 @@ import { isDevModeActive } from "../devMode";
 import { audit, diffFields, markAuditedNoop } from "../audit/record";
 import { now as clockNow } from "../clock";
 import { log } from "../log";
+import { siteDormant, SITE_DORMANT_MESSAGE } from "../dormant";
 import { userPresence } from "../ws";
 import { ServiceError } from "./errors";
 import { discordUnreachableSince, getSettings, setDiscordUnreachable, setDmHandoff, INBOX_DAYS, type StoredNotification } from "./notificationService";
@@ -254,8 +255,13 @@ export function cancelPendingDms(db: Queryable, userId: string): number {
   return db.delete(notificationDmQueue).where(eq(notificationDmQueue.userId, userId)).run().changes;
 }
 
-/** Sends every DM that's due (by the real clock), dropping those no longer worth sending. Returns how many went. */
+/**
+ * Sends every DM that's due (by the real clock), dropping those no longer worth sending. Returns how many went. While the
+ * site is dormant nothing is sent, the fake sink included, so a dev server behaves as production: the DMs stay queued
+ * (and a real-clock one is dropped as stale on the first round after waking, as after any long outage).
+ */
 export async function runDmRound(db: Db, now = new Date()): Promise<number> {
+  if (siteDormant()) return 0;
   const due = db.select().from(notificationDmQueue).where(lte(notificationDmQueue.sendAt, now)).orderBy(asc(notificationDmQueue.sendAt)).all();
   let sent = 0;
   for (const item of due) {
@@ -289,6 +295,8 @@ export async function runDmRound(db: Db, now = new Date()): Promise<number> {
  */
 export async function sendTestDm(db: Db, user: { id: string; discordId: string }): Promise<{ ok: boolean; message: string }> {
   if (!discordDmsAvailable()) throw new ServiceError(400, "Discord DMs aren't set up on this server");
+  // No DMs go out while dormant, test ones included: the answer says why, where Try again or Send a test DM shows it.
+  if (siteDormant()) return { ok: false, message: SITE_DORMANT_MESSAGE };
   setDiscordUnreachable(db, user.id, null);
   const failed = await sendDm(db, user, "bingo_open", null, `**Test from Tectonic Bingo**\nNotifications will reach you here.${siteUrl(null) ? `\n${siteUrl("/settings")}` : ""}`, 1);
   if (failed === null) return { ok: true, message: usesSink() ? "Sent to the fake sink (this is a dev server): see Site admin > Test data." : "Sent. Check your Discord DMs." };

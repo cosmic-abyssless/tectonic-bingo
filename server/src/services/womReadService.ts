@@ -15,6 +15,7 @@ import type { WomGains } from "@bingo/shared";
 import * as schema from "../db/schema";
 import { bingos, teamMembers, teams, womReads, womSnapshots } from "../db/schema";
 import { log } from "../log";
+import { siteDormant } from "../dormant";
 import { audit } from "../audit/record";
 import { ServiceError } from "./errors";
 import { effectiveStartsAt, endedAt } from "./bingoStart";
@@ -42,7 +43,7 @@ const FINAL_READ_GRACE_MS = 7 * 24 * HOUR_MS;
 const RATE_LIMIT_SHARE = 0.8;
 
 function readsDisabled(): boolean {
-  return process.env.WOM_SNAPSHOT_READS_DISABLED === "true";
+  return process.env.WOM_SNAPSHOT_READS_DISABLED === "true" || siteDormant();
 }
 
 export interface ReadJob {
@@ -353,7 +354,7 @@ export function rereadBingo(db: Db, bingoId: string, queue: WomReadQueue = getWo
   const bingo = db.select().from(bingos).where(eq(bingos.id, bingoId)).get();
   if (!bingo) throw new ServiceError(404, "Bingo not found");
   if (bingo.stage !== "complete") throw new ServiceError(400, "Only a Finished Bingo can be re-read from Wise Old Man");
-  if (readsDisabled()) throw new ServiceError(409, "Wise Old Man reads are turned off on this server");
+  if (readsDisabled()) throw new ServiceError(409, siteDormant() ? "Wise Old Man reads are off while the site is resting between bingos" : "Wise Old Man reads are turned off on this server");
   let queued = 0;
   for (const { userId } of db.select({ userId: womReads.userId }).from(womReads).where(eq(womReads.bingoId, bingoId)).all()) {
     if (queue.add({ bingoId, userId, kind: "reread" })) queued++;

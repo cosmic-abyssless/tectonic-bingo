@@ -389,6 +389,21 @@ describe("Discord DMs", () => {
     expect(dms).toEqual([]);
   });
 
+  it("sends nothing while the site is dormant (SITE_DORMANT), test DMs included, and leaves the DMs queued", async () => {
+    vi.stubEnv("SITE_DORMANT", "true");
+    try {
+      updateFoldingWindows(db, { team_drop_approved: 0 }, mod.id);
+      const t0 = new Date();
+      approveAt(0, t0);
+      expect(await runDmRound(db, new Date(t0.getTime() + 1000))).toBe(0);
+      expect(db.select().from(schema.notificationDmQueue).all()).toHaveLength(1);
+      expect(await sendTestDm(db, bob)).toEqual({ ok: false, message: expect.stringContaining("resting between bingos") });
+      expect(dms).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("a folding window changed in Site admin applies to the next DM, no restart", async () => {
     updateFoldingWindows(db, { team_drop_approved: 0 }, mod.id);
     const t0 = new Date();

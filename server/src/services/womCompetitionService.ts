@@ -24,6 +24,7 @@ import { bingos, signups, teamMembers, teams } from "../db/schema";
 import { audit } from "../audit/record";
 import { USER_AGENT } from "../config";
 import { log } from "../log";
+import { siteDormant } from "../dormant";
 import { TESTDATA_PREFIX } from "./devTestDataService";
 import { effectiveStartsAt } from "./bingoStart";
 
@@ -271,9 +272,9 @@ function getTeamRosters(db: Db, bingoId: string, womNamesById: Map<string, strin
 }
 
 // E2E test hook, same convention as PLAYER_STATS_FETCH_DISABLED — skips the
-// WOM network call entirely so tests never hit the live API.
+// WOM network call entirely so tests never hit the live API. Off too while the site is dormant.
 function syncDisabled(): boolean {
-  return process.env.WOM_COMPETITION_SYNC_DISABLED === "true";
+  return process.env.WOM_COMPETITION_SYNC_DISABLED === "true" || siteDormant();
 }
 
 // A test data bingo (the generator's, "testdata-" slug) is never synced: its made-up players and team names must not

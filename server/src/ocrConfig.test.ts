@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { googleVisionApiKey, googleVisionTimeoutMs, ocrConcurrency, ocrRequestTimeoutMs, ocrServiceUrl, ocrThreads, parseCgroupCpuLimit, shouldWarmOcr } from "./ocrConfig";
+import { googleVisionApiKey, googleVisionTimeoutMs, localOcrDisabled, ocrConcurrency, ocrRequestTimeoutMs, ocrServiceUrl, ocrThreads, parseCgroupCpuLimit, shouldWarmOcr } from "./ocrConfig";
 
 describe("ocrConcurrency", () => {
   it("defaults to 5", () => {
@@ -48,6 +48,16 @@ describe("shouldWarmOcr", () => {
   it("never warms a server that has OCR switched off", () => {
     expect(shouldWarmOcr({ SCREENSHOT_OCR_DISABLED: "true", NODE_ENV: "production" })).toBe(false);
     expect(shouldWarmOcr({ SCREENSHOT_OCR_DISABLED: "true", OCR_WARMUP: "true" })).toBe(false);
+  });
+
+  it("never warms a server whose local engine is switched off (LOCAL_OCR_DISABLED)", () => {
+    expect(shouldWarmOcr({ LOCAL_OCR_DISABLED: "true", NODE_ENV: "production" })).toBe(false);
+    expect(shouldWarmOcr({ LOCAL_OCR_DISABLED: "true", OCR_WARMUP: "true" })).toBe(false);
+  });
+
+  it("never warms a dormant site (SITE_DORMANT), which reads no screenshots", () => {
+    expect(shouldWarmOcr({ SITE_DORMANT: "true", NODE_ENV: "production" })).toBe(false);
+    expect(shouldWarmOcr({ SITE_DORMANT: "true", OCR_WARMUP: "true" })).toBe(false);
   });
 });
 
@@ -111,5 +121,14 @@ describe("ocrThreads", () => {
 
   it("ignores an unusable OCR_THREADS", () => {
     for (const bad of ["0", "-2", "many"]) expect(ocrThreads({ OCR_THREADS: bad }, { available: 4 })).toBe(4);
+  });
+});
+
+describe("localOcrDisabled", () => {
+  it("is true only for LOCAL_OCR_DISABLED=true", () => {
+    expect(localOcrDisabled({})).toBe(false);
+    expect(localOcrDisabled({ LOCAL_OCR_DISABLED: "false" })).toBe(false);
+    expect(localOcrDisabled({ LOCAL_OCR_DISABLED: "1" })).toBe(false);
+    expect(localOcrDisabled({ LOCAL_OCR_DISABLED: "true" })).toBe(true);
   });
 });

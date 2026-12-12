@@ -41,7 +41,7 @@ import { startNotificationRounds } from "./services/notificationScheduler";
 import { installDmHandoff } from "./services/notificationDm";
 import { installPresenceListener } from "./services/notificationPresence";
 import { UPLOADS_DIR, WIKI_ICONS_DIR, getAdminDiscordIds, sessionCookieSecure } from "./config";
-import { warmOcr } from "./ocr";
+import { isOcrEnabled, warmOcr } from "./ocr";
 import { shouldWarmOcr } from "./ocrConfig";
 import { serveWikiIcons } from "./middleware/wikiIcons";
 import { getKnownItemNames } from "./services/itemNames";
@@ -59,6 +59,9 @@ import { LoadWarnings, loadWarningSettings, loadWarningsEnabled, startEventLoopM
 import { loadWarningsMiddleware } from "./middleware/loadWarnings";
 import { REACTION_PATH, REACTIONS_PER_WINDOW, WriteLimit, writeLimitMiddleware, writeLimitPerWindow, type WriteLimitHit } from "./middleware/writeLimit";
 import { buildHeaders, readBuildId, setBuildId } from "./buildInfo";
+import { dormantMiddleware } from "./middleware/dormant";
+import { siteDormant } from "./dormant";
+import { basicAuthFromEnv, basicAuthMiddleware, type BasicAuthCredentials } from "./middleware/basicAuth";
 
 const REQUIRED_ENV = [
   "DISCORD_CLIENT_ID",
@@ -89,6 +92,16 @@ if (feedbackSecret.trim() === "") {
   log.warn("FEEDBACK_SECRET is shorter than 32 characters — use a long random value (openssl rand -hex 32)");
 }
 
+// Staging's shared password (middleware/basicAuth.ts). A value that is set but malformed stops the server rather than
+// leaving the site open.
+let basicAuth: BasicAuthCredentials | null = null;
+try {
+  basicAuth = basicAuthFromEnv();
+} catch (err) {
+  log.error("BASIC_AUTH is malformed", { err });
+  process.exit(1);
+}
+
 installProcessLogHandlers();
 
 const app = express();
@@ -115,6 +128,10 @@ function health(_req: express.Request, res: express.Response): void {
 }
 app.get("/health", health);
 app.get("/api/health", health);
+
+// Ahead of everything else (sessions, logins, the MCP server, the client), so nothing but the health checks answers
+// without the password. WebSocket upgrades never reach Express: see basicAuth.ts for why that is safe.
+if (basicAuth) app.use(basicAuthMiddleware(basicAuth));
 
 // CORS - allow requests from the React client. Only matters when the client
 // is served from a different origin than this API (local dev, where Vite
@@ -194,6 +211,8 @@ if (loadWarnings) app.use(loadWarningsMiddleware(loadWarnings));
 const CLIENT_DIST = path.join(__dirname, "../../client/dist");
 setBuildId(readBuildId(CLIENT_DIST));
 app.use("/api", buildHeaders);
+// Between Bingos (SITE_DORMANT=true) only Site Admins can write, bar a few page-state writes (middleware/dormant.ts).
+if (siteDormant()) app.use(dormantMiddleware());
 // One user's API writes are capped, so one page (or an old tab) can't flood the server (middleware/writeLimit.ts).
 const writesPerWindow = writeLimitPerWindow();
 if (writesPerWindow) {
@@ -263,7 +282,8 @@ server.listen(PORT, () => {
     port: Number(PORT),
     nodeEnv: process.env.NODE_ENV ?? "<unset>",
     tectonic: Boolean(getTectonicConfig()),
-    ocr: process.env.SCREENSHOT_OCR_DISABLED !== "true",
+    ocr: isOcrEnabled(),
+    dormant: siteDormant(),
     dbDir: path.dirname(DB_PATH),
     devMode: isDevModeActive(),
   });

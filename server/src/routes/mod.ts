@@ -20,7 +20,7 @@ import * as pairingService from "../services/pairingService";
 import * as teamService from "../services/teamService";
 import * as cutReviewService from "../services/cutReviewService";
 import { getTectonicClient, TectonicUnavailableError } from "../services/tectonicService";
-import { fetchAndPersistPlayerStats } from "../services/playerStatsService";
+import { fetchAndPersistPlayerStats, playerStatsFetchDisabled } from "../services/playerStatsService";
 import { syncSignupRsn } from "../services/rsnSyncService";
 import { approveSubmission, rejectSubmission } from "../services/scoringService";
 import { assertUserCan, bingoRoles } from "../services/permissions";
@@ -357,7 +357,7 @@ router.post(
     // Tell clients to spin before the fire-and-forget fetch starts, so the
     // button doesn't sit idle between 204 and the first lookup. Skip when
     // the E2E hook disables the fetch — otherwise the spinner would stick.
-    if (process.env.PLAYER_STATS_FETCH_DISABLED !== "true") {
+    if (!playerStatsFetchDisabled()) {
       broadcastChange({ type: "signup_changed", bingoId: req.bingo!.id, payload: { signupId: row.id, userId: row.userId, statsRefreshing: true } });
     }
     void fetchAndPersistPlayerStats(db, row.id, rsn);

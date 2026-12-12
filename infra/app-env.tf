@@ -1,7 +1,7 @@
 # The app's own settings and secrets: /srv/tectonic/env/staging.env and production.env, and staging's password
 # (staging.basic-auth). Rendered here from the values below and written onto the box by infra/push-env.sh (or .ps1); the
 # containers read them when they start, so a change reaches the app with the next deploy. See "App settings and secrets" in
-# README.md.
+# README.md. The same settings become each Fly app's secrets (fly_secrets, at the end), pushed by infra/push-fly-secrets.
 #
 # Where each value comes from:
 #   - secrets: TF_VAR_* from Bitwarden, set by env.ps1 for the length of a run. Sensitive, so plans never print them; they
@@ -193,6 +193,11 @@ locals {
     OCR_TIMEOUT_MS = "20000"
   }
 
+  # SITE_DORMANT for the box's environments (dormant mode, docs/fly-and-dormant-plan.md). The cutover sets production's to
+  # true before its last deploy on the box, so nothing is written there once Fly has restored from its backups. While false,
+  # the line is left out and the env files render exactly as before.
+  box_site_dormant = { staging = false, production = false }
+
   app_settings = {
     # The same image as production with its own data. Dev-login is on (the test-data generator and "log in as" need it),
     # which needs NODE_ENV to be something other than production, so the Secure cookie flag is put back by hand. It talks
@@ -219,7 +224,7 @@ locals {
       WOM_COMPETITION_SYNC_DISABLED = "true"
       WOM_SNAPSHOT_READS_DISABLED   = "false"
       SENTRY_ENVIRONMENT            = "staging"
-    })
+    }, local.box_site_dormant.staging ? { SITE_DORMANT = "true" } : {})
     # The image sets NODE_ENV=production itself, which turns dev-login off and marks the session cookie Secure.
     # For a deploy that fixes a harmful bug, FORCE_CLIENT_RELOAD = "true" here makes every open page from an older build
     # reload itself (see .env.example); it's off by default, and best taken out again afterwards.
@@ -237,7 +242,7 @@ locals {
       DISCORD_BOT_TOKEN     = var.discord_bot_token
       USER_AGENT_CONTACT    = var.user_agent_contact
       SENTRY_ENVIRONMENT    = "production"
-    })
+    }, local.box_site_dormant.production ? { SITE_DORMANT = "true" } : {})
   }
 
   # One KEY=value per line, sorted, unquoted. Compose reads these files with its dotenv parser, which in an unquoted value
@@ -266,5 +271,45 @@ resource "terraform_data" "staging_basic_auth" {
   lifecycle {
     ignore_changes       = [input]
     replace_triggered_by = [terraform_data.staging_password_digest]
+  }
+}
+
+# ---- Fly.io (docs/fly-and-dormant-plan.md) ------------------------------------------------------------------------------
+
+locals {
+  fly_apps = { staging = "tectonic-bingo-staging", production = "tectonic-bingo" }
+
+  # What each app's fly/<environment>.toml sets in [env]: reviewed there, not secret. Left out of its secrets, because a secret
+  # of the same name would quietly win over the toml. Keep in step with the two files.
+  fly_toml_env = {
+    staging    = ["SITE_DORMANT", "LOCAL_OCR_DISABLED", "SENTRY_ENVIRONMENT", "CLIENT_URL", "BACKUP_PREFIX", "NODE_ENV", "DEV_LOGIN_ENABLED", "COOKIE_SECURE"]
+    production = ["SITE_DORMANT", "LOCAL_OCR_DISABLED", "SENTRY_ENVIRONMENT", "CLIENT_URL", "BACKUP_PREFIX"]
+  }
+
+  # FOR THE CUTOVER ONLY (phase 3): a new Fly volume restores from the box's prefix rather than the app's own (fly-start.sh).
+  # Once both environments are on Fly, delete this, push, and `fly secrets unset RESTORE_PREFIX -a <app>` (push-fly-secrets
+  # says so): left set, a volume lost later would come back with the box's old data instead of the app's own.
+  fly_restore_prefix = { staging = "staging", production = "production" }
+
+  # Each app's secrets: the box's settings (an empty one is simply not set), the backup bucket's credentials (r2.tf) and, for
+  # staging, its password for the app's own BASIC_AUTH (the same bcrypt hash Caddy uses, as user:hash).
+  fly_secrets = {
+    for environment, settings in local.app_settings : environment => merge(
+      { for key, value in settings : key => value if value != "" && !contains(local.fly_toml_env[environment], key) },
+      {
+        BACKUP_ENDPOINT          = local.backup_endpoint
+        BACKUP_BUCKET            = cloudflare_r2_bucket.backups.name
+        BACKUP_ACCESS_KEY_ID     = local.backup_access_key
+        BACKUP_SECRET_ACCESS_KEY = local.backup_secret_key
+        RESTORE_PREFIX           = local.fly_restore_prefix[environment]
+      },
+      environment == "staging" ? { BASIC_AUTH = "team:${trimprefix(terraform_data.staging_basic_auth.output, "team ")}" } : {},
+    )
+  }
+
+  # What `fly secrets import` reads: one NAME=value per line, unquoted. Its parser takes a "#" in an unquoted value as the start
+  # of a comment and strips surrounding quotes, so outputs.tf refuses values that would be changed that way. "$" is kept as is.
+  fly_secrets_file = {
+    for environment, secrets in local.fly_secrets : environment => join("\n", [for key in sort(keys(secrets)) : "${key}=${secrets[key]}"])
   }
 }

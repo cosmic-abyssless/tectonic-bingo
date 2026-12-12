@@ -21,6 +21,7 @@ import { audit } from "../audit/record";
 import { skipsIntegrations } from "../audit/context";
 import { broadcast } from "../ws";
 import { log } from "../log";
+import { siteDormant } from "../dormant";
 import { withMemberNames } from "./memberPickService";
 
 type Db = BetterSQLite3Database<typeof schema>;
@@ -131,6 +132,11 @@ export function getSignupStats(db: Db, bingoId: string, userId: string): (Stored
   return { signupId: signup.id, rsn: signup.rsn, accountBorrowed: signup.accountBorrowed, answers, ...parseStoredPlayerStats(signup) };
 }
 
+/** PLAYER_STATS_FETCH_DISABLED (the E2E suite's hook) or a dormant site: no WOM, RuneProfile or clan API calls for stats. */
+export function playerStatsFetchDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.PLAYER_STATS_FETCH_DISABLED === "true" || siteDormant(env);
+}
+
 /**
  * On a Borrowed account (CONTEXT.md "Signup") the account's own details (WOM, RuneProfile, account type, current CA)
  * are the borrowed account's, while peak CA stays the Player's: the best across their own clan-linked RSNs only, or what
@@ -146,7 +152,7 @@ export async function fetchAndPersistPlayerStats(db: Db, signupId: string, rsn: 
   // by the E2E suite so a real signup during tests never hits those live APIs,
   // and per request by the test data generator (skipsIntegrations).
   // Drop any in-flight spinner the refresh button already raised (and let it show its tick: nothing went wrong).
-  if (process.env.PLAYER_STATS_FETCH_DISABLED === "true" || skipsIntegrations()) {
+  if (playerStatsFetchDisabled() || skipsIntegrations()) {
     if (signup?.bingoId) {
       broadcast({ type: "signup_changed", bingoId: signup.bingoId, payload: { signupId, userId: signup.userId, statsRefreshing: false, statsFailed: false } });
     }

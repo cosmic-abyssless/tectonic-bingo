@@ -220,6 +220,10 @@ describe("discordSyncBlocker", () => {
     expect(discordSyncBlocker({ ...base, slug: "testdata-abc" }, guild)).toMatch(/test data/);
     expect(discordSyncBlocker({ ...base, historical: true }, guild)).toMatch(/historical/);
   });
+  it("says why nothing syncs while the site is dormant", () => {
+    vi.stubEnv("SITE_DORMANT", "true");
+    expect(discordSyncBlocker(base, guild)).toMatch(/resting between bingos/);
+  });
 });
 
 describe("syncDiscordTeams", () => {
@@ -431,6 +435,13 @@ describe("syncDiscordTeams", () => {
     vi.stubEnv("DISCORD_TEAM_SYNC_DISABLED", "true");
     const { bingo } = seed();
     await syncDiscordTeams(db, bingo.id, {}, guild);
+    expect(guild.calls).toEqual([]);
+  });
+
+  it("does nothing while the site is dormant (SITE_DORMANT), Sync now included", async () => {
+    vi.stubEnv("SITE_DORMANT", "true");
+    const { bingo } = seed();
+    await syncDiscordTeams(db, bingo.id, { force: true }, guild);
     expect(guild.calls).toEqual([]);
   });
 

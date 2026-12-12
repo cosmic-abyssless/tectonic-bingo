@@ -21,6 +21,7 @@ and reach the box through OpenTofu ("App settings and secrets" below, and [`docs
 | `env.ps1` | sets the credentials and app secrets for one PowerShell window, from Bitwarden (or asks, hidden) |
 | `push-backup-env.ps1`, `push-backup-env.sh` | check, then write, the two `*.backup.env` files onto the box from tofu's outputs (PowerShell for Windows; bash + `jq` elsewhere) |
 | `push-env.ps1`, `push-env.sh` | check, then write, the app's env files and staging's password onto the box |
+| `push-fly-secrets.ps1`, `push-fly-secrets.sh` | check, then stage, each Fly app's secrets (`fly secrets import --stage`) from the same settings plus the backup credentials (docs/fly-and-dormant-plan.md) |
 | `box.ps1`, `box.sh` | what both push tools share: tofu's outputs, ssh to the box by tofu's host key, and `env-sync.sh`, their half that runs on the box (`test-env-sync.sh` tests it) |
 
 ## What you need once
@@ -120,7 +121,7 @@ anything reaches the box. A setting that isn't secret is just a line in `app-env
 
 **Bitwarden, once per machine:** install the CLI (`winget install Bitwarden.CLI`, or `npm i -g @bitwarden/cli`) and run
 `bw login`. Each value is an item named `tectonic-bingo/<NAME>`, holding the value as its password, for every name in
-`env.ps1`'s list. Those are the six login values above plus the eleven app secrets. `env.ps1` asks for the master password once
+`env.ps1`'s list. Those are the six login values above, Fly's `FLY_API_TOKEN` (an org token from the Tectonic Fly account) and the eleven app secrets. `env.ps1` asks for the master password once
 (`bw unlock`); it asks for any item it can't find by hand, and says which. Run `bw lock` when you're done.
 
 ### Moving the box onto this (once)

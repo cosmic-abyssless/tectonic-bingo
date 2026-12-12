@@ -5,9 +5,10 @@ import { tiles } from "./db/schema";
 import { getFullGraph, leafDescendants } from "./services/graphService";
 import { findBestMatch, fuzzyIncludes, type DetectedItemMatch, type MatchableItem } from "./services/textMatchService";
 import { log } from "./log";
+import { siteDormant } from "./dormant";
 import { createRemoteRecognizer } from "./ocrClient";
 import { OcrImageError, OcrUnavailableError } from "./ocrErrors";
-import { googleVisionApiKey, googleVisionTimeoutMs, ocrRequestTimeoutMs, ocrServiceUrl } from "./ocrConfig";
+import { googleVisionApiKey, googleVisionTimeoutMs, localOcrDisabled, ocrRequestTimeoutMs, ocrServiceUrl } from "./ocrConfig";
 import { createGoogleVisionRecognizer } from "./ocrGoogle";
 import { createLimiter, type OcrPriority } from "./ocrScheduler";
 import { createTextReader, SkippedForCooldown, withFallback, type FallbackPrimary, type TextRecognizer } from "./ocrText";
@@ -29,9 +30,9 @@ export interface AnalyzeResult {
   warnings: string[];
 }
 
-/** Test/CI escape hatch — skips the ~30MB first-run model download entirely. */
-export function isOcrEnabled(): boolean {
-  return process.env.SCREENSHOT_OCR_DISABLED !== "true";
+/** Test/CI escape hatch — skips the ~30MB first-run model download entirely. Off while dormant: only an Admin can submit then. */
+export function isOcrEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SCREENSHOT_OCR_DISABLED !== "true" && !siteDormant(env);
 }
 
 // Where the reading happens depends on OCR_URL. Set (production and staging), every screenshot goes to the separate
@@ -46,7 +47,10 @@ async function recognizeInProcess(buffer: Buffer, priority: OcrPriority): Promis
   return recognizeLocally(buffer, priority);
 }
 
-const recognizeWithLocalEngine: TextRecognizer = (buffer, priority) => {
+// With LOCAL_OCR_DISABLED there is no local engine at all: Cloud Vision's failures (and every screenshot, without its key)
+// end here as a 503 for the analysis, and the submission itself is unaffected.
+const recognizeWithLocalEngine: TextRecognizer = async (buffer, priority) => {
+  if (localOcrDisabled()) throw new OcrUnavailableError("only Cloud Vision reads screenshots here");
   const url = ocrServiceUrl();
   return url ? createRemoteRecognizer({ url, timeoutMs: ocrRequestTimeoutMs() })(buffer, priority) : recognizeInProcess(buffer, priority);
 };
@@ -86,7 +90,7 @@ const recognizeText: TextRecognizer = createTextReader((buffer, priority) =>
  * first real request retries.
  */
 export async function warmOcr(): Promise<void> {
-  if (ocrServiceUrl()) return;
+  if (ocrServiceUrl() || localOcrDisabled()) return;
   const { warmOcrEngine } = await import("./ocrEngine");
   await warmOcrEngine();
 }

@@ -51,6 +51,18 @@ export function onSlowDown(listener: SlowDownListener): () => void {
   return () => slowDownListeners.delete(listener);
 }
 
+type DormantListener = (error: ApiError) => void;
+const dormantListeners = new Set<DormantListener>();
+
+/**
+ * Hears every write the server refused because the site is resting between Bingos (423 site_dormant), so the page shows
+ * its message (App's DormantNotice). Returns the unsubscribe.
+ */
+export function onDormant(listener: DormantListener): () => void {
+  dormantListeners.add(listener);
+  return () => dormantListeners.delete(listener);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -80,6 +92,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const error = new ApiError(res.status, message, code, body);
     if (res.status === 403) for (const listener of refusalListeners) listener(path, init?.method ?? "GET", error);
     if (res.status === 429) for (const listener of slowDownListeners) listener(error);
+    if (res.status === 423 && code === "site_dormant") for (const listener of dormantListeners) listener(error);
     throw error;
   }
   if (res.status === 204) return undefined as T;

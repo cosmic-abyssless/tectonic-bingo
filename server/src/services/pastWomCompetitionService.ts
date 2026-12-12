@@ -18,6 +18,7 @@ import { bingos, signups, teamMembers, teams, womPastCompetitions } from "../db/
 import { ServiceError } from "./errors";
 import { audit } from "../audit/record";
 import { log } from "../log";
+import { siteDormant } from "../dormant";
 import { WomCompetitionClient, getWomCompetitionClient } from "./womCompetitionService";
 
 type Db = BetterSQLite3Database<typeof schema>;
@@ -275,9 +276,10 @@ export function deletePastCompetition(db: Db, id: string): void {
 
 /**
  * Fired once a bingo reaches `complete`. No-ops when the bingo never created
- * a WOM competition, or that competition was already archived.
+ * a WOM competition, or that competition was already archived, or while the site is dormant (no calls out).
  */
 export async function archiveBingoCompetition(db: Db, bingoId: string, client: WomCompetitionClient = getWomCompetitionClient()): Promise<void> {
+  if (siteDormant()) return;
   const bingo = db.select().from(bingos).where(eq(bingos.id, bingoId)).get();
   if (!bingo || !bingo.womCompetitionId) return;
   const guildId = currentGuildId();
