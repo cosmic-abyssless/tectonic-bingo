@@ -38,29 +38,57 @@ const OPEN_PATHS = new Set(["/health", "/api/health"]);
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 
+/** Remembers a browser that has given the password, so the app's own 401s (logged out) don't make it ask again. */
+export const BASIC_AUTH_COOKIE = "staging_pass";
+const COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
+
+function cookieValue(req: Request, name: string): string | null {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq > 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+  }
+  return null;
+}
+
 /**
  * Asks for the password on every request except the health checks. bcrypt is slow on purpose (tens of milliseconds), and
  * a browser sends the header with every asset and API call, so the first correct answer is remembered as a SHA-256 and
  * later requests are compared against that, in constant time.
+ *
+ * A right answer also sets a cookie, which is accepted in place of the header. Chrome forgets the password it was given on
+ * any 401, including the app's own "not logged in" ones (GET /api/me logged out), and then asked again for every later
+ * request: a prompt per lazy-loaded chunk. The cookie is a hash of the user and the password's bcrypt hash, so it can't be
+ * made without the secret, and a new password ends every old cookie.
  */
 export function basicAuthMiddleware(credentials: BasicAuthCredentials, opts: { realm?: string } = {}): RequestHandler {
   const challenge = `Basic realm="${opts.realm ?? "Tectonic Bingo"}", charset="UTF-8"`;
   const expectedUser = sha256(credentials.user);
+  const passCookie = sha256(`basic-auth-cookie:${credentials.user}:${credentials.hash}`);
   let verified: Buffer | null = null;
 
   const refuse = (res: Response) => {
     res.status(401).setHeader("WWW-Authenticate", challenge).setHeader("Cache-Control", "no-store").type("text/plain").send("This site needs a password.");
   };
+  const remember = (req: Request, res: Response) => {
+    const secure = req.secure ? "; Secure" : "";
+    res.append("Set-Cookie", `${BASIC_AUTH_COOKIE}=${passCookie.toString("hex")}; Path=/; Max-Age=${COOKIE_MAX_AGE_S}; HttpOnly; SameSite=Lax${secure}`);
+  };
 
   return (req: Request, res: Response, next: NextFunction) => {
     if (OPEN_PATHS.has(req.path)) return next();
+
+    const cookie = cookieValue(req, BASIC_AUTH_COOKIE);
+    if (cookie && /^[0-9a-f]{64}$/.test(cookie) && timingSafeEqual(Buffer.from(cookie, "hex"), passCookie)) return next();
 
     const header = req.headers.authorization ?? "";
     const match = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(header);
     if (!match) return refuse(res);
     const decoded = Buffer.from(match[1], "base64").toString("utf8");
     const digest = sha256(decoded);
-    if (verified && timingSafeEqual(digest, verified)) return next();
+    if (verified && timingSafeEqual(digest, verified)) {
+      remember(req, res);
+      return next();
+    }
 
     const colon = decoded.indexOf(":");
     if (colon < 0) return refuse(res);
@@ -70,6 +98,7 @@ export function basicAuthMiddleware(credentials: BasicAuthCredentials, opts: { r
       (passwordOk) => {
         if (!userOk || !passwordOk) return refuse(res);
         verified = digest;
+        remember(req, res);
         next();
       },
       (err: unknown) => next(err),

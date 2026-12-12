@@ -60,6 +60,36 @@ describe("the staging password (BASIC_AUTH)", () => {
     for (let i = 0; i < 3; i++) expect((await fetch(`${base}/x${i}`, { headers: basic("team:correct horse") })).status).toBe(200);
     expect(compare).not.toHaveBeenCalled();
   });
+
+  // Chrome drops the password on any 401, the app's own "not logged in" included, and then asked for it again on every
+  // later request. The cookie a right answer sets carries the browser past that.
+  it("remembers a browser that gave the right password with a cookie, accepted without the header", async () => {
+    const res = await fetch(`${base}/`, { headers: basic("team:correct horse") });
+    const setCookie = res.headers.get("set-cookie") ?? "";
+    expect(setCookie).toMatch(/^staging_pass=[0-9a-f]{64}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax/);
+    const cookie = setCookie.split(";")[0];
+    expect((await fetch(`${base}/assets/chunk.js`, { headers: { cookie } })).status).toBe(200);
+    expect((await fetch(`${base}/api/me`, { headers: { cookie: `other=1; ${cookie}` } })).status).toBe(200);
+  });
+
+  it("sets no cookie for a wrong password, and refuses a made-up or another password's cookie", async () => {
+    expect((await fetch(`${base}/`, { headers: basic("team:wrong horse") })).headers.get("set-cookie")).toBeNull();
+    expect((await fetch(`${base}/`, { headers: { cookie: `staging_pass=${"0".repeat(64)}` } })).status).toBe(401);
+    expect((await fetch(`${base}/`, { headers: { cookie: "staging_pass=nothex" } })).status).toBe(401);
+
+    const other = express();
+    other.use(basicAuthMiddleware({ user: "team", hash: bcrypt.hashSync("another password", 4) }));
+    other.use((_req, res) => res.json({ ok: true }));
+    const otherServer = other.listen(0);
+    try {
+      const otherBase = `http://127.0.0.1:${(otherServer.address() as AddressInfo).port}`;
+      const otherCookie = ((await fetch(otherBase, { headers: basic("team:another password") })).headers.get("set-cookie") ?? "").split(";")[0];
+      expect(otherCookie).toMatch(/^staging_pass=/);
+      expect((await fetch(`${base}/`, { headers: { cookie: otherCookie } })).status).toBe(401);
+    } finally {
+      otherServer.close();
+    }
+  });
 });
 
 describe("reading BASIC_AUTH", () => {
