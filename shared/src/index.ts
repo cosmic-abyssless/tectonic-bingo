@@ -1745,6 +1745,11 @@ export type ClientSocketMessage =
  */
 export type ServerSocketMessage = { type: "hello"; buildId: string; forceReload: boolean } | NotificationSocketMessage;
 export const MAX_WATCHED_BINGOS = 50;
+/**
+ * The close code of a socket a dormant server (SITE_DORMANT) turned away, right after its hello: an open socket keeps
+ * the machine from stopping, so between Bingos there are none. A page told so doesn't reconnect.
+ */
+export const SITE_DORMANT_SOCKET_CLOSE = 4423;
 
 export * from "./achievements.ts";
 export * from "./audit.ts";

@@ -1,7 +1,7 @@
 # Production on Fly.io (docs/fly-and-dormant-plan.md). Deployed by .github/workflows/fly-deploy.yml with the image staging
 # runs (`fly deploy -c fly/production.toml --image ...`); secrets come from infra/push-fly-secrets.ps1.
 #
-# DORMANT (now): one shared-cpu-1x with 512 MB that stops when nobody's looking and starts on the next request (about 2 s),
+# DORMANT (now): one shared-cpu-1x with 512 MB that stops when nobody's looking and starts on the next request (about 12 s, measured),
 # with SITE_DORMANT=true below.
 # LIVE (a Bingo is coming, two weeks before signups): in [[vm]] size = "shared-cpu-2x" and memory = "2gb"; in [http_service]
 # min_machines_running = 1; in [env] SITE_DORMANT = "false". Review and deploy: the machine restarts on the new size, a few

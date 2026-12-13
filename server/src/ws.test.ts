@@ -7,7 +7,7 @@ import { Passport } from "passport";
 import http from "http";
 import type { AddressInfo } from "net";
 import { WebSocket } from "ws";
-import type { BroadcastEvent } from "@bingo/shared";
+import { SITE_DORMANT_SOCKET_CLOSE, type BroadcastEvent } from "@bingo/shared";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -191,6 +191,24 @@ describe("the hello", () => {
       expect(await nextMessage(socket)).toEqual({ type: "hello", buildId: "abc123", forceReload: false });
       socket.close();
     } finally {
+      setBuildId(null);
+    }
+  });
+});
+
+describe("while dormant", () => {
+  it("says hello, then closes with the dormant code: an open socket would keep the machine awake", async () => {
+    const { setBuildId } = await import("./buildInfo");
+    setBuildId("abc123");
+    process.env.SITE_DORMANT = "true";
+    try {
+      const socket = new WebSocket(`ws://${base}/ws`, { headers: { cookie: await login("admin") } });
+      const code = closed(socket);
+      // A page from an older build reloads into one that doesn't connect.
+      expect(await nextMessage(socket)).toEqual({ type: "hello", buildId: "abc123", forceReload: true });
+      expect(await code).toBe(SITE_DORMANT_SOCKET_CLOSE);
+    } finally {
+      delete process.env.SITE_DORMANT;
       setBuildId(null);
     }
   });

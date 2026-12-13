@@ -2,10 +2,11 @@ import { WebSocketServer, WebSocket } from "ws";
 import { ServerResponse, type IncomingMessage, type Server } from "http";
 import type { Duplex } from "stream";
 import type { Request, RequestHandler, Response } from "express";
-import { MAX_WATCHED_BINGOS, type BroadcastEvent, type ClientSocketMessage, type ServerSocketMessage } from "@bingo/shared";
+import { MAX_WATCHED_BINGOS, SITE_DORMANT_SOCKET_CLOSE, type BroadcastEvent, type ClientSocketMessage, type ServerSocketMessage } from "@bingo/shared";
 import { passesGuildGate } from "./middleware/requireGuildMember";
 import { createCoalescer, type Outgoing } from "./broadcastCoalescing";
 import { helloMessage } from "./buildInfo";
+import { siteDormant } from "./dormant";
 import { log } from "./log";
 import { forgetStatsOn } from "./services/statsCache";
 
@@ -170,6 +171,13 @@ export function initWebSocketServer(server: Server, authorize: AuthorizeUpgrade)
     // The build this server serves, so a page from an older one offers a reload (buildInfo.ts).
     const hello = helloMessage();
     if (hello) socket.send(JSON.stringify(hello));
+    // Dormant: no sockets, since an open one keeps the machine from stopping (Fly stops it only with no connections).
+    // A page from before the server went dormant learns it here and stops reconnecting; an older build than this one
+    // reloads (the hello's forceReload) into one that doesn't connect at all.
+    if (siteDormant()) {
+      socket.close(SITE_DORMANT_SOCKET_CLOSE, "site dormant");
+      return;
+    }
     socket.on("message", (data) => {
       const msg = parseMessage(data);
       const info = sockets.get(socket);

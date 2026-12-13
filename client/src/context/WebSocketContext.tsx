@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { BingoShellResponse, BroadcastEvent, ClientSocketMessage, NotificationSocketMessage, ServerSocketMessage } from "@bingo/shared";
+import { SITE_DORMANT_SOCKET_CLOSE, type BingoShellResponse, type BroadcastEvent, type ClientSocketMessage, type NotificationSocketMessage, type ServerSocketMessage } from "@bingo/shared";
 import { matchPath, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { keyMentions, otherBingoSlugs, unwatchedBingoSlugs, watchedBingoIds } from "../api/bingoScope";
@@ -331,13 +331,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     }
   }, [markStatsResult]);
 
-  const { user, refresh: refreshAuth } = useAuth();
+  const { user, siteDormant, refresh: refreshAuth } = useAuth();
   // A ref, so a new identity each render doesn't reconnect the socket.
   const refreshAuthRef = useRef(refreshAuth);
   refreshAuthRef.current = refreshAuth;
   // The server only lets a logged-in clan member open the socket, so nobody else tries: it connects on login and is
-  // closed for good on logout.
-  const socketUserId = user && (user.inGuild || user.isAdmin) ? user.id : null;
+  // closed for good on logout. Never while the site is dormant: an open socket keeps the machine from stopping, and
+  // there's little to hear while nothing but an Admin can change (the bell, and an Admin's edits, show on the next load).
+  const socketUserId = user && (user.inGuild || user.isAdmin) && !siteDormant ? user.id : null;
 
   useEffect(() => {
     if (!socketUserId) return;
@@ -438,9 +439,16 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
           // ignore malformed messages
         }
       };
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         wsRef.current = null;
-        if (!closed) reconnectTimer.current = setTimeout(connect, reconnectDelayMs(attempt++, Math.random));
+        if (closed) return;
+        // The server went dormant while this page was open: no reconnecting, and /api/me says so (the banner, and
+        // socketUserId above, which ends this effect).
+        if (event.code === SITE_DORMANT_SOCKET_CLOSE) {
+          void refreshAuthRef.current();
+          return;
+        }
+        reconnectTimer.current = setTimeout(connect, reconnectDelayMs(attempt++, Math.random));
       };
       ws.onerror = () => ws.close();
     }

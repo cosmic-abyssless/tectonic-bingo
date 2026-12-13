@@ -24,7 +24,11 @@ fly orgs list            # "Cosmic / Abyssless": the right account
 | Change a setting or secret | non-secret: the app's `fly/<env>.toml` `[env]`, then deploy. Secret: Bitwarden or `infra/app-env.tf`, then `tofu apply` and `.\infra\push-fly-secrets.ps1 -Write` (staged: it reaches the app with the next deploy) |
 
 A deploy stops the machine and starts the new one: a few seconds of downtime, and open pages reconnect by themselves. While
-dormant the machine also stops when nobody's using it; the next request starts it again in about 2 seconds.
+dormant the machine also stops when nobody's using it; the next request starts it again: about 12 seconds (measured on
+staging, 2026-12-12), of which the machine itself is under one and the rest is the server starting on one small CPU with a
+cold disk. Fly stops it only once no connection is open, so while dormant pages open no live-update socket (and the server
+turns away one from a page opened before): without that, one tab left open anywhere kept staging running for good. Nothing
+updates live then (the bell, an Admin's edits); pages show the latest on their next load.
 
 ## Going dormant (after a Bingo is Finished)
 
