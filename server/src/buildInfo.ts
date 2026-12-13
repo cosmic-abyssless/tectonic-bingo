@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { RequestHandler } from "express";
 import type { ServerSocketMessage } from "@bingo/shared";
+import { siteDormant } from "./dormant";
 
 // Open pages learn a new build is out (#455): an Admin's page from before a fix shouldn't keep the bug alive until they
 // happen to reload (docs/postmortems/2026-10-03-colour-picker.md). The server announces the build it serves, on every
@@ -25,9 +26,13 @@ export function setBuildId(id: string | null): void {
   buildId = id;
 }
 
-/** FORCE_CLIENT_RELOAD=true: an outdated page reloads itself (at its next navigation, or after a 10-second notice). */
+/**
+ * FORCE_CLIENT_RELOAD=true: an outdated page reloads itself (at its next navigation, or after a 10-second notice).
+ * Always while dormant: a page from before it would keep reconnecting the socket the dormant server turns away (ws.ts),
+ * and so keep the machine awake; reloaded, it knows not to open one.
+ */
 export function forceClientReload(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.FORCE_CLIENT_RELOAD === "true";
+  return env.FORCE_CLIENT_RELOAD === "true" || siteDormant(env);
 }
 
 /** The socket's hello, or null when there's no build to announce. */

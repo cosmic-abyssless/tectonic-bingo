@@ -1,7 +1,7 @@
 # Staging on Fly.io (docs/fly-and-dormant-plan.md). Every merge to main is built and deployed here by
 # .github/workflows/fly-deploy.yml; secrets (and the password, BASIC_AUTH) come from infra/push-fly-secrets.ps1.
 #
-# DORMANT (now): one shared-cpu-1x with 512 MB that stops when nobody's looking and starts on the next request (about 2 s),
+# DORMANT (now): one shared-cpu-1x with 512 MB that stops when nobody's looking and starts on the next request (about 12 s, measured),
 # with SITE_DORMANT=true below, as production.
 # LIVE (a Bingo is coming): in [[vm]] size = "shared-cpu-2x" and memory = "2gb"; in [env] SITE_DORMANT = "false". Staging can
 # keep min_machines_running = 0 even then: only the team uses it. Review and deploy.

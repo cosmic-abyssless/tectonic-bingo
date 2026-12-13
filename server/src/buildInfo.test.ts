@@ -72,4 +72,9 @@ describe("forceClientReload", () => {
     expect(forceClientReload({ FORCE_CLIENT_RELOAD: "1" })).toBe(false);
     expect(forceClientReload({ FORCE_CLIENT_RELOAD: "true" })).toBe(true);
   });
+
+  it("is always on while dormant: an older page would keep reconnecting the socket it's refused", () => {
+    expect(forceClientReload({ SITE_DORMANT: "true" })).toBe(true);
+    expect(forceClientReload({ SITE_DORMANT: "false" })).toBe(false);
+  });
 });
