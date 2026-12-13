@@ -196,7 +196,7 @@ locals {
   # SITE_DORMANT for the box's environments (dormant mode, docs/fly-and-dormant-plan.md). The cutover sets production's to
   # true before its last deploy on the box, so nothing is written there once Fly has restored from its backups. While false,
   # the line is left out and the env files render exactly as before.
-  box_site_dormant = { staging = false, production = false }
+  box_site_dormant = { staging = false, production = true }
 
   app_settings = {
     # The same image as production with its own data. Dev-login is on (the test-data generator and "log in as" need it),
