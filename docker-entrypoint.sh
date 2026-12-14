@@ -4,7 +4,7 @@
 set -e
 
 # Only the Fly image starts as root (Dockerfile, `fly` target): a new Fly volume is mounted root-owned, so /data is handed to
-# `node` here, then this script runs again as `node`, with no way back to root (no-new-privs). The box's image starts as
+# `node` here, then this script runs again as `node`, with no way back to root (no-new-privs). The default image starts as
 # `node` and skips this. Only what isn't node's already is changed, so a boot over thousands of uploads is a directory walk,
 # not a rewrite of every file. -xdev and -h: nothing outside the volume, and never through a link.
 # The app's own roles always run as `node`; any other command keeps the user it was started as (docker-compose.yml's

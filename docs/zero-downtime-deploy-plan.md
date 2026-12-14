@@ -1,5 +1,7 @@
 # Zero-downtime deploys, a separate OCR service, and a new home: the plan
 
+> Superseded (2026-12-14): the site runs on Fly.io; see docs/fly.md.
+
 Status: decided 2026-09-21, ready to implement. Deploys today go from `Miconen/tectonic-bingo` (`production` branch)
 to Railway; this plan replaces that with a pipeline owned by `cosmic-abyssless/tectonic-bingo`.
 

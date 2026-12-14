@@ -2,18 +2,19 @@
 
 # One image, several roles. The entrypoint (docker-entrypoint.sh) picks what a container does from its first argument:
 #   api      apply pending migrations, then serve the site
-#   migrate  apply pending migrations and exit (what a zero-downtime deploy runs before switching over)
+#   migrate  apply pending migrations and exit
 #   ocr      the screenshot-reading service the api calls over HTTP (OCR_URL), with its own CPU reservation
 #   verify-db  read-only health report on a database file (used to prove a restored backup is real)
 #   fly      everything in one container on Fly.io: restore from the backups if the volume is new, migrate, back up, serve
-#            (deploy/fly-start.sh). Only in the `fly` target (`--target fly`); the default target is the one the box runs.
+#            (deploy/fly-start.sh). Only in the `fly` target (`--target fly`), which production and staging run; the default
+#            target is the local stack's (docker-compose.yml) and CI's.
 # Built once per commit and run unchanged in staging and production: everything that differs (the Sentry environment,
 # DSNs, secrets, data directories) arrives at runtime, never at build time.
 
 ARG NODE_VERSION=24
 
-# The backup tools the `fly` target carries, from their own pinned images (the same versions deploy/stack.yml runs). Both
-# binaries are static, so they run on this Debian base unchanged.
+# The backup tools the `fly` target carries, from their own pinned images (the same versions restore.sh and
+# the restore drill use). Both binaries are static, so they run on this Debian base unchanged.
 FROM litestream/litestream:0.5.17 AS litestream
 FROM rclone/rclone:1.75.1 AS rclone
 
@@ -98,7 +99,7 @@ CMD ["api"]
 
 # ---- Fly.io: one container does everything (docs/fly-and-dormant-plan.md) -----------------------------------------------
 # Starts as root only because a new Fly volume is mounted root-owned: the entrypoint hands /data to `node` and then drops
-# to `node` (setpriv) before anything else runs. The box's image below is unchanged.
+# to `node` (setpriv) before anything else runs. The default image below is unchanged.
 FROM app AS fly
 USER root
 # The slim base has no CA bundle. Node carries its own, but rclone doesn't: without this it can't verify R2's certificate and
@@ -107,9 +108,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY deploy/litestream.yml /etc/litestream.yml
-# At /deploy, where the scripts expect each other (as in the box's backup container).
+# At /deploy, where the scripts expect each other.
 COPY --chmod=755 deploy/fly-start.sh deploy/backup-loop.sh deploy/backup-uploads.sh deploy/rclone-env.sh /deploy/
 CMD ["fly"]
 
-# ---- the default target: what the box runs, and what CI's smoke test and restore drill use --------------------------------
+# ---- the default target: what the local stack runs, and what CI's smoke test and restore drill use ------------------------
 FROM app AS runtime

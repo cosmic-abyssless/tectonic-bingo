@@ -59,6 +59,7 @@ updates live then (the bell, an Admin's edits); pages show the latest on their n
 ## The cutover from the Hetzner box (once)
 
 Done: staging moved 2026-12-12, production 2026-12-13 (every table's row count matched, 7,546 uploads). Kept as the record.
+The box was retired 2026-12-14: its Deploy workflow, `push-env` and the `ssh deploy@...` commands below no longer work.
 
 The box keeps serving, read-only, until DNS points at Fly, so the site is never down for long. Mico changes DNS
 (Cloudflare, DNS only, not proxied): staging first, production later.
@@ -139,5 +140,5 @@ The box keeps serving, read-only, until DNS points at Fly, so the site is never 
 2. Sentry: delete the uptime monitor on tectonic.bingo (every minute, it would keep the machine running), and downgrade to
    the Developer plan.
 3. healthchecks.io: the dormant period (Going dormant, step 4).
-4. After a few days with nothing wrong, retire the box (phase 5 of the plan): that's when Hetzner stops charging. The box's
-   backups stay in the bucket for 30 days as the way back.
+4. Retire the box (phase 5 of the plan): done 2026-12-14. The box's backups stay in the bucket (prefixes `production` and
+   `staging`) for 30 days as the way back.

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Copies every uploaded file that isn't in the bucket yet, checks that all of them are, and checks that the database is still
-# being replicated. Runs inside the rclone container (deploy/compose.backup.yml) with the uploads and the database directory
-# mounted read-only at /data, or on Fly inside the app's own container (deploy/fly-start.sh), beside Litestream: the
-# replication check means the same there, since a Litestream that runs but can't write to the bucket keeps the app up. Its success (or failure) is what the dead-man's-switch URL is told, so ONE alert covers both
+# being replicated. Runs on Fly inside the app's own container (deploy/fly-start.sh, through backup-loop.sh), beside
+# Litestream, and in the restore drill inside an rclone container with the uploads and the database directory mounted
+# read-only at /data. A Litestream that runs but can't write to the bucket keeps the app up, hence the replication check. Its success (or failure) is what the dead-man's-switch URL is told, so ONE alert covers both
 # halves of the backup.
 #
 # Uploads: a new file has a new name and is never changed afterwards (server/src/middleware/upload.ts), which is why a plain

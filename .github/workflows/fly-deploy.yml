@@ -1,6 +1,6 @@
 name: Deploy (Fly)
 
-# The site on Fly.io (docs/fly-and-dormant-plan.md), the same shape as the box's Deploy workflow (deploy.yml):
+# The site on Fly.io (docs/fly.md is the runbook; docs/fly-and-dormant-plan.md the design):
 #
 # staging     Every push to main (a merged pull request) builds the Fly image (`--target fly`), pushes it to Fly's registry as
 #             registry.fly.io/tectonic-bingo-staging:<commit> and deploys it, alongside CI on main rather than after it. A push
@@ -20,10 +20,17 @@ name: Deploy (Fly)
 # A deploy stops the machine and starts the new one (fly/*.toml, strategy immediate: one SQLite volume, one machine): a few
 # seconds of downtime, open pages reconnect.
 #
-# Secrets (repository secrets; see deploy.yml's header on environments):
+# APPROVAL. The deploy job runs in the GitHub environment it deploys to (`staging` or `production`). GitHub only enforces
+# environment reviewers on private repositories on paid plans, and this repository is private on the free plan, so the gate
+# today is (1) production is never triggered automatically, only by a person with write access clicking Run workflow, and
+# (2) production only deploys the image staging is running (unless skip_staging_check). On a plan that supports it, add
+# required reviewers to the `production` environment in Settings > Environments: nothing else changes.
+#
+# Secrets (repository secrets, or per-environment ones once environments are enforced):
 #   FLY_API_TOKEN_STAGING     a deploy token for tectonic-bingo-staging (Fly dashboard > the app > Tokens; docs/fly.md)
 #   FLY_API_TOKEN_PRODUCTION  a deploy token for tectonic-bingo (the same, for production)
-#   SENTRY_AUTH_TOKEN         as in deploy.yml (optional)
+#   SENTRY_AUTH_TOKEN         a Sentry organization token (optional): uploads the client's source maps for this release, and
+#                             records the release's commits and where it is deployed
 
 on:
   push:
@@ -297,7 +304,11 @@ jobs:
           done
           echo "::error::$url/health did not answer"; exit 1
 
-      # As in deploy.yml: the release's commits and where it now runs. Never fails a deploy that has already happened.
+      # Tells Sentry which commits the release holds and that it now runs in this environment. That gives an issue its
+      # suspect commits, and a commit saying "Fixes TECTONIC-SERVER-7" resolves that issue once its release is deployed. The
+      # release is the commit, as the server and client report it (SENTRY_RELEASE). The commits come from this checkout
+      # (fetch-depth: 0): everything since the release Sentry last recorded. Optional like the source maps, and a Sentry
+      # outage never fails a deploy that has already happened.
       - name: Record the release in Sentry
         if: steps.stale.outputs.skip != 'true' && env.ACTION == 'deploy' && env.HAS_SENTRY_TOKEN == 'true'
         continue-on-error: true

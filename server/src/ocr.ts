@@ -35,10 +35,11 @@ export function isOcrEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.SCREENSHOT_OCR_DISABLED !== "true" && !siteDormant(env);
 }
 
-// Where the reading happens depends on OCR_URL. Set (production and staging), every screenshot goes to the separate
-// `ocr` service, which has its own CPU and its own limit on concurrent readings, so a burst of submissions can't slow
-// the site. Unset (local development, tests), it is read inside this process by the same engine, loaded on first use so
-// an API that only talks to the service never pays for the model runtime.
+// Where the reading happens depends on OCR_URL. Set (the local container stack, docker-compose.yml), every screenshot
+// goes to the separate `ocr` service, which has its own CPU and its own limit on concurrent readings, so a burst of
+// submissions can't slow the site. Unset (local development, tests), it is read inside this process by the same engine,
+// loaded on first use so an API that only talks to the service never pays for the model runtime. Production and staging
+// on Fly set LOCAL_OCR_DISABLED, so neither runs there and Cloud Vision reads every screenshot (below).
 // The API never falls back to reading in-process when the service is set but down: that would load the model into the
 // process that serves the site, which is exactly what the split avoids. The analysis fails cleanly (503) and the
 // submission itself is unaffected: see OcrUnavailableError.

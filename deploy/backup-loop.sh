@@ -1,6 +1,6 @@
 #!/bin/sh
-# The `backup` container's main process: runs the backup shortly after it starts and then every day at BACKUP_AT (UTC,
-# default 03:15). A failed run is logged and retried the next day; the container itself stays up.
+# The uploads backup loop, which deploy/fly-start.sh runs in the background: runs the backup shortly after it starts and
+# then every day at BACKUP_AT (UTC, default 03:15). A failed run is logged and retried the next day; the loop keeps going.
 set -u
 
 at="${BACKUP_AT:-03:15}"
@@ -11,7 +11,7 @@ if ! date -u -d "$(date -u +%Y-%m-%d) $at:00" >/dev/null 2>&1; then
   exit 1
 fi
 
-# The first run comes a little after the container starts, not at once: this container and Litestream start together, and
+# The first run comes a little after the loop starts, not at once: the loop and Litestream start together, and
 # the run checks that the database is being replicated, which cannot be true before Litestream has written its first
 # snapshot. Checking too early would report a failure that isn't one.
 sleep "${BACKUP_START_DELAY:-90}"
