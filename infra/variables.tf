@@ -18,18 +18,6 @@ variable "cloudflare_account_id" {
   type        = string
 }
 
-variable "github_owner" {
-  description = "The GitHub user or organisation that owns the repository."
-  type        = string
-  default     = "cosmic-abyssless"
-}
-
-variable "github_repository" {
-  description = "The repository name (without the owner)."
-  type        = string
-  default     = "tectonic-bingo"
-}
-
 variable "backup_bucket_name" {
   description = "The R2 bucket the database replica and the uploads are backed up to (deploy/README.md, Backups)."
   type        = string
