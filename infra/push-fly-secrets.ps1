@@ -4,7 +4,7 @@
   Checks only, unless -Write.
 
 .DESCRIPTION
-  The Fly twin of push-env.ps1 (push-fly-secrets.sh does the same with bash and jq). Run it from a window where
+  push-fly-secrets.sh does the same with bash and jq. Run it from a window where
   `. .\infra\env.ps1` has been run: it reads `tofu output`, and flyctl acts with that window's FLY_API_TOKEN.
 
   By default it only CHECKS: for each app it lists, by name and never by value, the secrets OpenTofu would set (new, or already on

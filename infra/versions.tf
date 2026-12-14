@@ -4,6 +4,8 @@ terraform {
   required_version = ">= 1.8.0"
 
   required_providers {
+    # hcloud, github and tls only until the apply that deletes the box (phase 5 of docs/fly-and-dormant-plan.md): tofu needs a
+    # resource's provider to destroy it. Removed in the commit after that apply.
     hcloud = {
       source  = "hetznercloud/hcloud"
       version = "~> 1.50"

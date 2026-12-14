@@ -1,7 +1,6 @@
-# The app's own settings and secrets: /srv/tectonic/env/staging.env and production.env, and staging's password
-# (staging.basic-auth). Rendered here from the values below and written onto the box by infra/push-env.sh (or .ps1); the
-# containers read them when they start, so a change reaches the app with the next deploy. See "App settings and secrets" in
-# README.md. The same settings become each Fly app's secrets (fly_secrets, at the end), pushed by infra/push-fly-secrets.
+# The app's own settings and secrets, and staging's password. They become each Fly app's secrets (fly_secrets, at the end),
+# pushed by infra/push-fly-secrets (staged: they reach the app with its next deploy). The settings that aren't secret and
+# differ by state (SITE_DORMANT, the sizes) are in fly/<environment>.toml instead. See README.md.
 #
 # Where each value comes from:
 #   - secrets: TF_VAR_* from Bitwarden, set by env.ps1 for the length of a run. Sensitive, so plans never print them; they
@@ -18,7 +17,7 @@ variable "discord_client_secret" {
 
   validation {
     condition     = length(trimspace(var.discord_client_secret)) > 0
-    error_message = "discord_client_secret is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "discord_client_secret is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -47,13 +46,13 @@ variable "production_feedback_secret" {
 }
 
 variable "staging_password" {
-  description = "The shared password Caddy asks for on all of staging except /health (username: team)."
+  description = "The shared password staging asks for everywhere except /health (username: team; server/src/middleware/basicAuth.ts)."
   type        = string
   sensitive   = true
 
   validation {
     condition     = length(trimspace(var.staging_password)) > 0
-    error_message = "staging_password is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "staging_password is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -64,7 +63,7 @@ variable "tectonic_api_key" {
 
   validation {
     condition     = length(trimspace(var.tectonic_api_key)) > 0
-    error_message = "tectonic_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "tectonic_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -75,7 +74,7 @@ variable "wom_api_key" {
 
   validation {
     condition     = length(trimspace(var.wom_api_key)) > 0
-    error_message = "wom_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "wom_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -86,7 +85,7 @@ variable "runeprofile_api_key" {
 
   validation {
     condition     = length(trimspace(var.runeprofile_api_key)) > 0
-    error_message = "runeprofile_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "runeprofile_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -97,7 +96,7 @@ variable "google_vision_api_key" {
 
   validation {
     condition     = length(trimspace(var.google_vision_api_key)) > 0
-    error_message = "google_vision_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "google_vision_api_key is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -108,7 +107,7 @@ variable "discord_bot_token" {
 
   validation {
     condition     = length(trimspace(var.discord_bot_token)) > 0
-    error_message = "discord_bot_token is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "discord_bot_token is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -120,7 +119,7 @@ variable "discord_client_id" {
 
   validation {
     condition     = length(trimspace(var.discord_client_id)) > 0
-    error_message = "discord_client_id is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "discord_client_id is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -130,7 +129,7 @@ variable "discord_guild_id" {
 
   validation {
     condition     = length(trimspace(var.discord_guild_id)) > 0
-    error_message = "discord_guild_id is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "discord_guild_id is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -140,7 +139,7 @@ variable "admin_discord_ids" {
 
   validation {
     condition     = length(trimspace(var.admin_discord_ids)) > 0
-    error_message = "admin_discord_ids is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "admin_discord_ids is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -150,7 +149,7 @@ variable "tectonic_api_url" {
 
   validation {
     condition     = length(trimspace(var.tectonic_api_url)) > 0
-    error_message = "tectonic_api_url is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "tectonic_api_url is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -160,7 +159,7 @@ variable "tectonic_guild_id" {
 
   validation {
     condition     = length(trimspace(var.tectonic_guild_id)) > 0
-    error_message = "tectonic_guild_id is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "tectonic_guild_id is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
@@ -170,11 +169,11 @@ variable "user_agent_contact" {
 
   validation {
     condition     = length(trimspace(var.user_agent_contact)) > 0
-    error_message = "user_agent_contact is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the box's value."
+    error_message = "user_agent_contact is empty: fill it in (terraform.tfvars, or its Bitwarden item) rather than push a blank over the app's value."
   }
 }
 
-# ---- the files -------------------------------------------------------------------------------------------------------
+# ---- the settings ----------------------------------------------------------------------------------------------------
 
 locals {
   sentry_dsn        = "https://3b7db6f6e1855ee5751af4ef3b5bf8f1@o4512121532973056.ingest.us.sentry.io/4512121567379456"
@@ -192,11 +191,6 @@ locals {
     # How long to wait for the OCR service before giving up on a screenshot (ms).
     OCR_TIMEOUT_MS = "20000"
   }
-
-  # SITE_DORMANT for the box's environments (dormant mode, docs/fly-and-dormant-plan.md). The cutover sets production's to
-  # true before its last deploy on the box, so nothing is written there once Fly has restored from its backups. While false,
-  # the line is left out and the env files render exactly as before.
-  box_site_dormant = { staging = false, production = true }
 
   app_settings = {
     # The same image as production with its own data. Dev-login is on (the test-data generator and "log in as" need it),
@@ -224,7 +218,7 @@ locals {
       WOM_COMPETITION_SYNC_DISABLED = "true"
       WOM_SNAPSHOT_READS_DISABLED   = "false"
       SENTRY_ENVIRONMENT            = "staging"
-    }, local.box_site_dormant.staging ? { SITE_DORMANT = "true" } : {})
+    })
     # The image sets NODE_ENV=production itself, which turns dev-login off and marks the session cookie Secure.
     # For a deploy that fixes a harmful bug, FORCE_CLIENT_RELOAD = "true" here makes every open page from an older build
     # reload itself (see .env.example); it's off by default, and best taken out again afterwards.
@@ -242,24 +236,11 @@ locals {
       DISCORD_BOT_TOKEN     = var.discord_bot_token
       USER_AGENT_CONTACT    = var.user_agent_contact
       SENTRY_ENVIRONMENT    = "production"
-    }, local.box_site_dormant.production ? { SITE_DORMANT = "true" } : {})
-  }
-
-  # One KEY=value per line, sorted, unquoted. Compose reads these files with its dotenv parser, which in an unquoted value
-  # substitutes $VARIABLES and treats " #" as the start of a comment, so outputs.tf refuses values that hold either (and any
-  # that start with a quote, which would change how the line is read).
-  app_env = {
-    for environment, settings in local.app_settings : environment => join("\n", concat(
-      [
-        "# ${environment}'s settings and secrets. Written by infra/push-env from OpenTofu: change infra/app-env.tf (or the",
-        "# value in Bitwarden) and push again, rather than editing this file.",
-      ],
-      [for key in sort(keys(settings)) : "${key}=${settings[key]}"],
-    ))
+    })
   }
 }
 
-# Staging's password as Caddy wants it: "team <bcrypt hash>". bcrypt salts every hash differently, so the hash is made once
+# Staging's password, hashed: "team <bcrypt hash>" (BASIC_AUTH below takes it as team:hash). bcrypt salts every hash differently, so the hash is made once
 # and kept (ignore_changes), and made again only when the password itself changes (the digest below is replaced).
 resource "terraform_data" "staging_password_digest" {
   input = sha256(var.staging_password)
@@ -286,8 +267,8 @@ locals {
     production = ["SITE_DORMANT", "LOCAL_OCR_DISABLED", "SENTRY_ENVIRONMENT", "CLIENT_URL", "BACKUP_PREFIX"]
   }
 
-  # Each app's secrets: the box's settings (an empty one is simply not set), the backup bucket's credentials (r2.tf) and, for
-  # staging, its password for the app's own BASIC_AUTH (the same bcrypt hash Caddy uses, as user:hash).
+  # Each app's secrets: its settings above (an empty one is simply not set), the backup bucket's credentials (r2.tf) and, for
+  # staging, its password for the app's own BASIC_AUTH (as user:hash).
   fly_secrets = {
     for environment, settings in local.app_settings : environment => merge(
       { for key, value in settings : key => value if value != "" && !contains(local.fly_toml_env[environment], key) },

@@ -22,7 +22,8 @@ locals {
 # key id is the token's id and the secret is the SHA-256 of the token value (Cloudflare documents this derivation), so
 # nothing has to be copied out of a dashboard.
 resource "cloudflare_api_token" "backups" {
-  name = "${var.server_name}-backups (managed by infra/)"
+  # The name it was created with, from the Hetzner days: renaming it would only churn the token Fly uses.
+  name = "tectonic-box-backups (managed by infra/)"
 
   policies = [{
     effect = "allow"
@@ -49,20 +50,4 @@ locals {
   backup_access_key = cloudflare_api_token.backups.id
   backup_secret_key = sha256(cloudflare_api_token.backups.value)
 
-  # The two files the box needs (deploy/backup.env.example documents every line). Only the prefix differs: each
-  # environment has its own history in the bucket and they must never share one.
-  backup_env = {
-    for env in ["staging", "production"] :
-    env => join("\n", [
-      "# Written by infra/push-backup-env from tofu's outputs. Add BACKUP_PING_URL and the optional settings",
-      "# (deploy/backup.env.example) on the box: push-backup-env keeps them. Change nothing else here.",
-      "BACKUP_ENDPOINT=${local.backup_endpoint}",
-      "BACKUP_BUCKET=${cloudflare_r2_bucket.backups.name}",
-      "BACKUP_PREFIX=${env}",
-      "BACKUP_ACCESS_KEY_ID=${local.backup_access_key}",
-      "BACKUP_SECRET_ACCESS_KEY=${local.backup_secret_key}",
-      "BACKUP_S3_PROVIDER=Cloudflare",
-      "",
-    ])
-  }
 }
