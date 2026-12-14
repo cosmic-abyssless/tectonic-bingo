@@ -1,5 +1,8 @@
 # App secrets as code: Cloudflare Secrets Store, and what to do instead
 
+> Superseded (2026-12-14): the site runs on Fly.io; see docs/fly.md. The values still live in Bitwarden and
+> `infra/app-env.tf`, and now reach the apps as Fly secrets (`infra/push-fly-secrets.ps1`) instead of env files on the box.
+
 > **BUILT** (2026-10-02): the recommendation below, with one change: the generated secrets (both `SESSION_SECRET`s, the
 > staging password) are Bitwarden values like the others rather than `random_password` resources, so the move needs no
 > `tofu import` (which prints the value it imports). How to use it: "App settings and secrets" in `infra/README.md`.

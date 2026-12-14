@@ -15,9 +15,7 @@ param([switch]$Prompt)
 
 $values = @(
     # What tofu logs in with.
-    @{ Name = "HCLOUD_TOKEN"; Hint = "Hetzner Cloud API token, read & write" },
     @{ Name = "CLOUDFLARE_API_TOKEN"; Hint = "Cloudflare user token: R2 edit + API tokens edit" },
-    @{ Name = "GITHUB_TOKEN"; Hint = "GitHub fine-grained token for this repository: administration + secrets" },
     @{ Name = "AWS_ACCESS_KEY_ID"; Hint = "R2 access key id for the tofu STATE bucket" },
     @{ Name = "AWS_SECRET_ACCESS_KEY"; Hint = "R2 secret access key for the tofu STATE bucket" },
     @{ Name = "TF_VAR_state_passphrase"; Hint = "the state encryption passphrase (16+ characters)" },

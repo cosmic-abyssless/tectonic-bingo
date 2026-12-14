@@ -218,6 +218,8 @@ idle minutes, so a check that often would keep it running around the clock.
 
 ## Phase 5: retire Hetzner (after a few days on Fly with nothing wrong)
 
+Done 2026-12-14.
+
 A few days is enough: the site is idle, and the box's backups stay in the bucket for 30 days as the way back. Hetzner bills
 by the hour, so deleting the server is what stops the charges.
 

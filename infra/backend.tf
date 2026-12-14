@@ -1,6 +1,6 @@
 # Where the state lives, and how it is protected.
 #
-# State holds every secret tofu creates (the CI key, the box's repository key, the server's host key, the R2 backup token),
+# State holds every secret tofu has (the R2 backup token, staging's password hash, the app secrets it renders for Fly),
 # so it is kept in a private R2 bucket that nothing else uses, and encrypted by OpenTofu itself before it is written: the
 # bucket alone is not enough to read it. The passphrase lives in the team's password manager, with the tokens.
 #

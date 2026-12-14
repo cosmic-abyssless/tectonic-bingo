@@ -48,7 +48,7 @@ npm run generate-bingo:teardown -- --slug testdata-...    (or --all)
 
 `--me` needs to be an account that has logged in to that server once.
 
-**Against staging**, add the address and the shared password Caddy asks for (the same one the browser asks for):
+**Against staging**, add the address and staging's shared password (the same one the browser asks for):
 
 ```
 npm run generate-bingo -- --base https://staging.tectonic.bingo --basic-auth team:<password> --from <slug> --me <your discordId>

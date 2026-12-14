@@ -1,5 +1,7 @@
 # Infrastructure as code with OpenTofu: the plan
 
+> Superseded (2026-12-14): the site runs on Fly.io; see docs/fly.md.
+
 **Status: done and proven. The rebuild drill passed on 2026-09-21 (results at the end). Merge `infra/opentofu`, then delete the leftovers listed there.** Written 2026-09-21, the day the first server was built by hand.
 
 ## Why

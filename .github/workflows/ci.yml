@@ -102,10 +102,8 @@ jobs:
         working-directory: server
         run: DB_PATH=./data/ci-check.db npx drizzle-kit migrate
 
-  # Builds the deployable image and starts it on an empty database, so a change that breaks the Dockerfile, the
-  # entrypoint, the runtime dependencies or startup is caught on the pull request rather than on a deploy.
-  # The server's infrastructure code (infra/). Needs no credentials: it only checks that the configuration is formatted and valid,
-  # so a broken edit is caught on the pull request rather than on the day the box has to be rebuilt.
+  # The infrastructure code (infra/). Needs no credentials: it only checks that the configuration is formatted and valid,
+  # so a broken edit is caught on the pull request rather than on the day it has to be applied.
   infra:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -122,11 +120,9 @@ jobs:
       - run: tofu validate
         working-directory: infra
       - run: shellcheck -x --severity=warning infra/*.sh
-      # push-env's half that runs on the box (it compares and writes the app's env files): against a temporary directory.
-      - run: bash infra/test-env-sync.sh
 
-  # The image is built in three jobs that run at the same time (each from the same layer cache), rather than built once and
-  # handed over: moving a large image between jobs would cost about what the parallelism saves.
+  # Builds the deployable image and starts it on an empty database, so a change that breaks the Dockerfile, the
+  # entrypoint, the runtime dependencies or startup is caught on the pull request rather than on a deploy.
   image:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -160,50 +156,5 @@ jobs:
           build-args: SENTRY_RELEASE=${{ github.sha }}
           cache-from: type=gha
       - run: bash deploy/fly-boot-drill.sh tectonic-bingo:ci-fly
-      # The deploy scripts are what decide whether a release drops requests, so they are tested like code.
+      # The backup, restore and Fly start scripts are tested like code.
       - run: shellcheck -x --severity=warning deploy/*.sh infra/*.sh docker-entrypoint.sh
-      - run: bash deploy/test-ssh-entry.sh
-
-  image-zero-downtime:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: tectonic-bingo:ci
-          build-args: SENTRY_RELEASE=${{ github.sha }}
-          cache-from: type=gha
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      # Half of the zero-downtime test (the other half is image-deploy-guards). Real deploy.sh, Caddy and containers: deploys,
-      # deploys again, tries broken builds, and rolls back, while a probe requests the site continuously. Passes only if not
-      # one request failed and the live version was right every time.
-      - run: bash deploy/test-zero-downtime.sh tectonic-bingo:ci
-        env:
-          ZD_PART: probe
-
-  image-deploy-guards:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: tectonic-bingo:ci
-          build-args: SENTRY_RELEASE=${{ github.sha }}
-          cache-from: type=gha
-      # The other half of the zero-downtime test: the guards that protect production (what staging runs, the password, the
-      # backup services, the emergency path, never going back to an older commit), on their own runner beside the probe half.
-      - run: bash deploy/test-zero-downtime.sh tectonic-bingo:ci
-        env:
-          ZD_PART: guards
