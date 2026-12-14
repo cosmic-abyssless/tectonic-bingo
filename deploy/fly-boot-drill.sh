@@ -52,10 +52,13 @@ start() {
   done
   fail "/health never answered"
 }
+# Whether a container's log has a line matching $2. Not `grep -q`: it stops reading at the first match, so `docker logs` can
+# die of SIGPIPE while still writing, and with pipefail a line that is there reads as missing (it failed CI once).
+logged() { docker logs "$1" 2>&1 | grep -- "$2" >/dev/null; }
 # Waits for a line in the app's log.
 wait_log() {
   for _ in $(seq 1 "${2:-60}"); do
-    if docker logs "$app" 2>&1 | grep -q "$1"; then return 0; fi
+    if logged "$app" "$1"; then return 0; fi
     sleep 1
   done
   fail "the app never logged '$1'"
@@ -104,7 +107,7 @@ step "1. A brand-new app: empty root-owned volume, no replica"
 docker volume create "$v_fresh" >/dev/null
 [ "$(docker run --rm -v "$v_fresh:/data" alpine:3 stat -c %U /data)" = root ] || fail "a new volume should start root-owned (that is what this proves)"
 start "$v_fresh" fresh
-docker logs "$app" 2>&1 | grep -q "no replica at fresh: starting with an empty database" || fail "it did not say it started empty"
+logged "$app" "no replica at fresh: starting with an empty database" || fail "it did not say it started empty"
 owners="$(docker exec "$app" sh -c 'stat -c %U /data /data/sqlite /data/uploads /data/sqlite/bingo.db | sort -u')"
 [ "$owners" = node ] || fail "the volume is not node's: $owners"
 procs="$(docker top "$app" -eo pid,uid,comm | awk '$3 == "node" || $3 == "litestream"')"
@@ -123,7 +126,7 @@ docker exec -i -u node "$app" sh -c 'cat > /tmp/w.js' <"$here/drill-writer.js"
 written="$(docker exec -u node -e NODE_PATH=/app/node_modules "$app" node /tmp/w.js 20 50 20)"
 echo "rows written while it ran: $written"
 wait_log "backup: complete"
-docker logs "$pinger" 2>&1 | grep -q "ping /check$" || fail "the dead-man's switch was not pinged after a good backup (no wget in this image: the node fallback)"
+logged "$pinger" "ping /check$" || fail "the dead-man's switch was not pinged after a good backup (no wget in this image: the node fallback)"
 echo "OK: the uploads backup ran beside Litestream and pinged the dead-man's switch"
 docker stop -t 30 "$app" >/dev/null
 log="$(docker logs "$app" 2>&1)"
@@ -162,7 +165,7 @@ echo "OK: it replicates and backs up to its own prefix, 'new'"
 step "4. A restart on the same volume restores nothing"
 docker stop -t 30 "$app" >/dev/null
 start "$v_new" new -e RESTORE_PREFIX=old
-if docker logs "$app" 2>&1 | grep -q "restoring"; then fail "it restored again over existing data"; fi
+if logged "$app" "restoring"; then fail "it restored again over existing data"; fi
 [ "$(rows "$(docker exec "$app" node server/dist/verifyDb.js /data/sqlite/bingo.db)" drill_marker)" = "$expected_rows" ] || fail "the restart lost rows"
 echo "OK: it starts on what the volume holds"
 
