@@ -58,6 +58,8 @@ updates live then (the bell, an Admin's edits); pages show the latest on their n
 
 ## The cutover from the Hetzner box (once)
 
+Done: staging moved 2026-12-12, production 2026-12-13 (every table's row count matched, 7,546 uploads). Kept as the record.
+
 The box keeps serving, read-only, until DNS points at Fly, so the site is never down for long. Mico changes DNS
 (Cloudflare, DNS only, not proxied): staging first, production later.
 

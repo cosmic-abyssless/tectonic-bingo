@@ -196,7 +196,7 @@ locals {
   # SITE_DORMANT for the box's environments (dormant mode, docs/fly-and-dormant-plan.md). The cutover sets production's to
   # true before its last deploy on the box, so nothing is written there once Fly has restored from its backups. While false,
   # the line is left out and the env files render exactly as before.
-  box_site_dormant = { staging = false, production = false }
+  box_site_dormant = { staging = false, production = true }
 
   app_settings = {
     # The same image as production with its own data. Dev-login is on (the test-data generator and "log in as" need it),
@@ -286,11 +286,6 @@ locals {
     production = ["SITE_DORMANT", "LOCAL_OCR_DISABLED", "SENTRY_ENVIRONMENT", "CLIENT_URL", "BACKUP_PREFIX"]
   }
 
-  # FOR THE CUTOVER ONLY (phase 3): a new Fly volume restores from the box's prefix rather than the app's own (fly-start.sh).
-  # Once both environments are on Fly, delete this, push, and `fly secrets unset RESTORE_PREFIX -a <app>` (push-fly-secrets
-  # says so): left set, a volume lost later would come back with the box's old data instead of the app's own.
-  fly_restore_prefix = { staging = "staging", production = "production" }
-
   # Each app's secrets: the box's settings (an empty one is simply not set), the backup bucket's credentials (r2.tf) and, for
   # staging, its password for the app's own BASIC_AUTH (the same bcrypt hash Caddy uses, as user:hash).
   fly_secrets = {
@@ -301,7 +296,6 @@ locals {
         BACKUP_BUCKET            = cloudflare_r2_bucket.backups.name
         BACKUP_ACCESS_KEY_ID     = local.backup_access_key
         BACKUP_SECRET_ACCESS_KEY = local.backup_secret_key
-        RESTORE_PREFIX           = local.fly_restore_prefix[environment]
       },
       environment == "staging" ? { BASIC_AUTH = "team:${trimprefix(terraform_data.staging_basic_auth.output, "team ")}" } : {},
     )
